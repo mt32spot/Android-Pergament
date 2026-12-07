@@ -9,19 +9,11 @@ and adapts it to a touch-first, single-window Android app.
 
 ## Screenshots
 
-| Home (light) | Home (dark) |
-|---|---|
-| ![Home light](docs/screenshots/01-home-light.png) | ![Home dark](docs/screenshots/01-home-dark.png) |
+| Home (dark) | Daily text | Home + What's New |
+|---|---|---|
+| ![Home dark](docs/screenshots/01-home-dark.jpg) | ![Daily text](docs/screenshots/02-daily-text-dark.jpg) | ![Home + What's New](docs/screenshots/03-novedades-dark.jpg) |
 
-| Bible study pane | Personal study |
-|---|---|
-| ![Bible study pane](docs/screenshots/03-bible-study-pane-light.png) | ![Personal study](docs/screenshots/08-personal-study-light.png) |
-
-| Library | Meetings |
-|---|---|
-| ![Library](docs/screenshots/04-library-light.png) | ![Meetings](docs/screenshots/05-meetings-light.png) |
-
-More in [`docs/screenshots`](docs/screenshots). All content shown is invented.
+More in [`docs/screenshots`](docs/screenshots).
 
 ## Features
 
