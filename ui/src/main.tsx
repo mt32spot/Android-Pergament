@@ -1,123 +1,14 @@
-import { StrictMode, useLayoutEffect } from "react";
+import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
-import { AppProvider, Rail, TitleStrip, useApp } from "./app";
-import { GoTo } from "./components/go-to";
-import { CommandPalette } from "./components/command-palette";
-import { ImageViewer } from "./components/image-viewer";
-import { PlayerHost } from "./components/player-host";
-import { isDisplayWindow } from "./lib/display";
-import { isNoteWindow } from "./lib/note-window";
-import { NoteWindowView } from "./views/note-window";
-import { DisplayView } from "./views/display";
-import { ChaptersView } from "./views/chapters";
-import { HomeView } from "./views/home";
-import { BibleView } from "./views/bible";
-import { CategoryView, LibraryView } from "./views/library";
-import { MediaCategoryView } from "./views/media";
-import { MeetingsView } from "./views/meetings";
-import { OnlineView } from "./views/online";
-import { PersonalView } from "./views/personal";
-import { PlaylistView } from "./views/playlist";
-import { PublicationView } from "./views/publication";
-import { ReaderView } from "./views/reader";
-import { SettingsView } from "./views/settings";
-import { SearchView } from "./views/search";
-import { t } from "./lib/i18n";
-import { installFocusModality } from "./lib/focus";
-import { watchDesignClasses } from "./lib/design-classes";
-import { restoreScroll, scroller } from "./lib/scroll";
 import "./styles.css";
+import { App, AppProvider } from "./app";
+import { MobileNav } from "./components/mobile-nav";
 
-function CurrentView() {
-  const { view } = useApp();
-  // Coming back to a section, a view continues where it was left. The reader does that itself once its text is there.
-  useLayoutEffect(() => {
-    const el = scroller();
-    if (view.scroll && view.name !== "reader" && el) restoreScroll(el, view.scroll);
-  }, [view]);
-  switch (view.name) {
-    case "home":
-      return <HomeView />;
-    case "bible":
-      return <BibleView />;
-    case "publication":
-      return <PublicationView key={view.dir} dir={view.dir} tab={view.tab} />;
-    case "chapters":
-      return <ChaptersView dir={view.dir} book={view.book} />;
-    case "reader":
-      return <ReaderView target={view.target} note={view.note} noteGuid={view.noteGuid} bookmark={view.bookmark} scroll={view.scroll} fromSearch={view.fromSearch} />;
-    case "online":
-      return <OnlineView />;
-    case "search":
-      return <SearchView />;
-    case "settings":
-      return <SettingsView />;
-    case "library":
-      return <LibraryView tab={view.tab} />;
-    case "category":
-      return <CategoryView key={view.id} id={view.id} title={view.title} />;
-    case "media":
-      return <MediaCategoryView key={view.key} catKey={view.key} title={view.title} />;
-    case "meetings":
-      return <MeetingsView week={view.week} />;
-    case "personal":
-      return <PersonalView />;
-    case "playlist":
-      return <PlaylistView key={view.id} />;
-  }
-}
-
-function Shell() {
-  const { back } = useApp();
-  return (
-    <div
-      className="flex h-full flex-col"
-      onMouseUp={(e) => {
-        // Mouse "back" button.
-        if (e.button === 3) back();
-      }}
-    >
-      <a
-        href="#content"
-        onClick={(e) => {
-          e.preventDefault();
-          document.getElementById("content")?.focus();
-        }}
-        className="sr-only focus:not-sr-only focus:absolute focus:left-2 focus:top-2 focus:z-50 focus:rounded-md focus:border focus:border-line focus:bg-surface focus:px-3 focus:py-1.5 focus:text-sm"
-      >
-        {t("Skip to content")}
-      </a>
-      <TitleStrip />
-      <div className="flex min-h-0 flex-1">
-        <Rail />
-        <main id="content" tabIndex={-1} className="relative flex min-w-0 flex-1 flex-col bg-bg outline-none">
-          <div className="flex min-h-0 flex-1 flex-col">
-            <CurrentView />
-          </div>
-          <PlayerHost />
-          <ImageViewer />
-          <GoTo />
-          <CommandPalette />
-        </main>
-      </div>
-    </div>
-  );
-}
-
-installFocusModality();
-watchDesignClasses();
-
-// The second display and the note window are the same page in other windows; each shows only what the app sends.
-createRoot(document.getElementById("root")!).render(
+const root = createRoot(document.getElementById("root")!);
+root.render(
   <StrictMode>
-    {isDisplayWindow() ? (
-      <DisplayView />
-    ) : isNoteWindow() ? (
-      <NoteWindowView />
-    ) : (
-      <AppProvider>
-        <Shell />
-      </AppProvider>
-    )}
+    <AppProvider>
+      <App />
+    </AppProvider>
   </StrictMode>,
 );
