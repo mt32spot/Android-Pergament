@@ -74,17 +74,6 @@ export function saveNoteOpen(where: NoteOpen) {
   write("noteOpen", where);
 }
 
-/** Content width: a centered column (the default) or the whole window. */
-export type Layout = "centered" | "wide";
-
-export function loadLayout(): Layout {
-  return read("layout") === "wide" ? "wide" : "centered";
-}
-
-export function saveLayout(layout: Layout) {
-  write("layout", layout);
-}
-
 /**
  * Catalog language code for a browser locale (codes verified in docs/FORMAT.md and the jw.org language list, where
  * `T` is Portuguese (Brazil) and `TPO` Portuguese (Portugal)).
@@ -206,15 +195,6 @@ export function loadAutoQuality(): boolean {
 
 export function saveAutoQuality() {
   write("mediaQuality", "auto");
-}
-
-/** Whether the second display window is open. */
-export function loadSecondDisplay(): boolean {
-  return read("secondDisplay") === "1";
-}
-
-export function saveSecondDisplay(on: boolean) {
-  write("secondDisplay", on ? "1" : "0");
 }
 
 /** Whether the catalog is checked for updates to downloaded publications at startup. */

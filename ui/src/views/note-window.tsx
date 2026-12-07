@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from "react";
 import { emitTo, listen } from "@tauri-apps/api/event";
+import { ArrowLeft } from "lucide-react";
 import { getCurrentWebviewWindow } from "@tauri-apps/api/webviewWindow";
 import { copyNoteMarkdown, NoteForm, requestFor, saveDraft, type NoteSaveInput } from "@/components/notes";
 import { api, type PubCard } from "@/lib/api";
@@ -176,8 +177,19 @@ export function NoteWindowView() {
         void cancel();
       }}
       className="flex h-full flex-col gap-3 bg-surface p-4 text-fg"
+      style={{ paddingTop: "calc(1rem + env(safe-area-inset-top))", paddingBottom: "calc(1rem + env(safe-area-inset-bottom))" }}
     >
-      <h1 className="font-semibold">{draft.note.guid ? t("Edit note") : t("New note")}</h1>
+      <div className="flex items-center gap-1">
+        <button
+          type="button"
+          onClick={() => void cancel()}
+          aria-label={t("Back")}
+          className="flex h-11 w-11 items-center justify-center rounded-full text-muted active:bg-bar"
+        >
+          <ArrowLeft size={22} />
+        </button>
+        <h1 className="flex-1 text-base font-semibold">{draft.note.guid ? t("Edit note") : t("New note")}</h1>
+      </div>
       {error && (
         <p role="alert" className="text-sm text-red-600 dark:text-red-400">
           {error}

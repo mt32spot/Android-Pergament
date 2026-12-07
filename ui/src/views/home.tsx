@@ -249,7 +249,7 @@ export function HomeView() {
     <>
       <AppBar title={t("Home")} />
       <div className="flex-1 overflow-y-auto bg-surface">
-        <div className="mx-auto flex max-w-[var(--page-max,880px)] flex-col gap-10 px-4 py-8 min-[720px]:px-6">
+        <div className="mx-auto flex max-w-[var(--page-max,880px)] flex-col gap-6 px-4 py-6 min-[720px]:gap-10 min-[720px]:px-6 min-[720px]:py-8">
           {today && scripture ? (
             <section>
               <p className="text-[13px] text-muted">{t("Today")}</p>

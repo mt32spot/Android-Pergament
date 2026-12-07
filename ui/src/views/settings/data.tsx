@@ -10,6 +10,7 @@ import { api, type CacheUsage } from "@/lib/api";
 import { formatSize, rows } from "@/lib/cache";
 import { t, locale } from "@/lib/i18n";
 import { conflictText } from "@/lib/merge";
+import { isAndroid } from "@/lib/platform";
 import { syncErrorText } from "@/lib/sync";
 import type { RollingSettings, SyncStatus } from "@/lib/types";
 
@@ -248,9 +249,12 @@ function AutoBackupSection() {
           onKeyDown={(e) => e.key === "Enter" && commit()}
         />
       </label>
-      <Button variant="outline" className="mt-3" onClick={() => void api.openBackupsFolder().catch((e) => toast(String(e)))}>
-        {t("Open backups folder")}
-      </Button>
+      {/* Android has no folder to open; the backups are in the app's own storage. */}
+      {!isAndroid && (
+        <Button variant="outline" className="mt-3" onClick={() => void api.openBackupsFolder().catch((e) => toast(String(e)))}>
+          {t("Open backups folder")}
+        </Button>
+      )}
       <div className="mt-6">
         <div className="flex flex-wrap items-center gap-2">
           <Button variant="outline" onClick={choose} disabled={busy}>
@@ -306,7 +310,7 @@ function AutoBackupSection() {
 }
 
 export function DataTab() {
-  const { createBackup, restoreBackup, mergeBackups, setMergeBackups, display, updates } = useApp();
+  const { createBackup, restoreBackup, mergeBackups, setMergeBackups, updates } = useApp();
   return (
     <div className="space-y-10">
       <section>
@@ -320,18 +324,6 @@ export function DataTab() {
             "Compares your downloaded publications with the catalog, which is refreshed at most once a day, and only if you have loaded the catalog before. Nothing is downloaded until you update.",
           )}
           <NetworkBadge />
-        </p>
-      </section>
-      <section>
-        <h2 className="mb-3 text-sm font-semibold">{t("Second display")}</h2>
-        <label className="flex cursor-pointer items-start gap-3">
-          <Switch checked={display.enabled} onCheckedChange={(on) => void display.setEnabled(on)} className="mt-0.5" />
-          <span>{t("Use a second display")}</span>
-        </label>
-        <p className="mt-2 max-w-xl text-sm text-muted">
-          {t(
-            "Opens a black window, fullscreen on another monitor if there is one, that shows the year text. Recordings and pictures you open are shown there too, without controls. If the window opens on the wrong screen, move it there and press F to switch to fullscreen.",
-          )}
         </p>
       </section>
       <section>

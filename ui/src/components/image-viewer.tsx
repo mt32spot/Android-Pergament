@@ -5,9 +5,9 @@ import { useImageUrl } from "@/lib/media";
 import { t } from "@/lib/i18n";
 
 const MAX_ZOOM = 6;
-const iconButton = "flex h-8 w-8 items-center justify-center rounded-md hover:bg-bar disabled:opacity-40";
+const iconButton = "flex h-10 w-10 items-center justify-center rounded-md hover:bg-bar disabled:opacity-40";
 
-/** A clicked picture in the content area, like the player; also shown on the second display. */
+/** A clicked picture in the content area, in the large view. */
 export function ImageViewer() {
   const { viewer } = useApp();
   return viewer ? <Viewer key={viewer.src} src={viewer.src} caption={viewer.caption} /> : null;

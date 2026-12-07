@@ -4,8 +4,6 @@ import {
   Captions,
   ChevronDown,
   ExternalLink,
-  Maximize,
-  Minimize,
   Pause,
   Play,
   Radio,
@@ -23,7 +21,6 @@ import {
 import { useApp } from "@/app";
 import { api } from "@/lib/api";
 import { useImageUrl } from "@/lib/media";
-import type { PlaybackState } from "@/lib/display";
 import { SPEEDS, formatDuration, pickSource, sizeMb, type PlayerItem, type PlayerSource } from "@/lib/player";
 import {
   AUTO_CEILING,
@@ -91,12 +88,11 @@ const startSource = (item: PlayerItem) =>
   loadAutoQuality() ? autoStart(item.sources, windowHeight()) : pickSource(item.sources, loadMediaQuality());
 
 function Player({ items, first }: { items: PlayerItem[]; first: number }) {
-  const { lang, view, closePlayer, display, viewer } = useApp();
+  const { lang, view, closePlayer, viewer } = useApp();
   const [index, setIndex] = useState(first);
   const item = items[index];
   const picture = item.kind === "image";
   const [full, setFull] = useState(true);
-  const [screen, setScreen] = useState(false);
   const [auto, setAuto] = useState(loadAutoQuality);
   const [source, setSource] = useState<PlayerSource | undefined>(() => startSource(item));
   const [speed, setSpeed] = useState(1);
@@ -120,48 +116,11 @@ function Player({ items, first }: { items: PlayerItem[]; first: number }) {
   const poster = useImageUrl(item.poster);
   const pictureUrl = useImageUrl(picture ? (source?.url ?? null) : null);
 
-  // With a second display open, the recording plays there too and this window
-  // is the remote control: its own sound is off so it is not heard twice. An
-  // image in the large view takes the display over until it is closed.
-  const mirror = display.enabled && !viewer;
   const viewerRef = useRef(viewer);
   viewerRef.current = viewer;
-  const lastSync = useRef(0);
-  const playback = (): PlaybackState => ({
-    time: resume.current > 0 ? resume.current : (media.current?.currentTime ?? 0),
-    paused: media.current?.paused ?? false,
-    rate: speed,
-    volume,
-    muted,
-    captions,
-  });
-  const sendState = () => display.send({ type: "media-state", ...playback() });
   useEffect(() => {
-    if (!mirror || !source) return;
-    if (item.kind === "image") return display.send({ type: "image", src: source.url, caption: item.title });
-    display.send({
-      type: "media",
-      url: source.url,
-      kind: item.kind,
-      poster: item.poster,
-      subtitles: source.subtitles,
-      ...playback(),
-    });
-    // A new display content: when it opens, when the quality changes the file, or for the next item.
-  }, [mirror, source?.url, index]);
-  useEffect(() => {
-    if (mirror) sendState();
-  }, [speed, volume, muted, captions]);
-  useEffect(() => {
-    if (media.current) media.current.muted = mirror || muted;
-  }, [mirror, muted, source?.url, index]);
-  // Closing the player hands the display back to the year text.
-  useEffect(
-    () => () => {
-      if (!viewerRef.current) display.send({ type: "idle" });
-    },
-    [],
-  );
+    if (media.current) media.current.muted = muted;
+  }, [muted, source?.url, index]);
 
   // Going somewhere else in the app shrinks the player to its bar.
   const shownView = useRef(view);
@@ -187,53 +146,7 @@ function Player({ items, first }: { items: PlayerItem[]; first: number }) {
     if (el) el.currentTime = Math.max(0, Math.min(el.duration || Infinity, el.currentTime + delta));
   }, []);
 
-  const toggleScreen = () => {
-    if (document.fullscreenElement) void document.exitFullscreen();
-    else void root.current?.requestFullscreen().catch(() => undefined);
-  };
-
-  useEffect(() => {
-    const change = () => setScreen(document.fullscreenElement === root.current);
-    document.addEventListener("fullscreenchange", change);
-    return () => {
-      document.removeEventListener("fullscreenchange", change);
-      if (document.fullscreenElement) void document.exitFullscreen();
-    };
-  }, []);
-
-  // Keys work while the recording fills the content area and nothing is being typed.
-  useEffect(() => {
-    if (!full || viewer) return;
-    const onKey = (e: KeyboardEvent) => {
-      const target = e.target as HTMLElement | null;
-      // Typing, and keys in the floating note editor, are not for the player.
-      // Nor are keys in a list, slider or settings box, which use the arrows and Space themselves.
-      if (target?.closest("input, select, textarea, [data-note-editor], [role=combobox], [role=listbox], [role=slider], [role=dialog]")) return;
-      if (e.key === "Escape") {
-        if (menu) setMenu(false);
-        else if (!document.fullscreenElement) setFull(false);
-      } else if (e.key === " ") {
-        e.preventDefault();
-        toggle();
-      } else if (e.key === "ArrowLeft") {
-        e.preventDefault();
-        seekBy(-5);
-      } else if (e.key === "ArrowRight") {
-        e.preventDefault();
-        seekBy(15);
-      }
-    };
-    // The other keys come before the page under the player, which then sees they were taken and does not turn the
-    // page; Escape waits, so the "go to" box over the player can keep it.
-    const onEscape = (e: KeyboardEvent) => e.key === "Escape" && onKey(e);
-    const onOther = (e: KeyboardEvent) => e.key !== "Escape" && onKey(e);
-    window.addEventListener("keydown", onOther, true);
-    window.addEventListener("keydown", onEscape);
-    return () => {
-      window.removeEventListener("keydown", onOther, true);
-      window.removeEventListener("keydown", onEscape);
-    };
-  }, [full, menu, viewer, toggle, seekBy]);
+  // A recording that fills the content area is closed with its buttons; touch has no keyboard to take.
 
   const onLoaded = () => {
     const el = media.current;
@@ -490,11 +403,7 @@ function Player({ items, first }: { items: PlayerItem[]; first: number }) {
               {settings}
             </Popover>
           )}
-          {full ? (
-            <Control label={screen ? t("Exit full screen") : t("Full screen")} onClick={toggleScreen}>
-              {screen ? <Minimize size={19} /> : <Maximize size={19} />}
-            </Control>
-          ) : (
+          {!full && (
             <Control label={t("Close")} onClick={closePlayer}>
               <X size={20} />
             </Control>
@@ -558,23 +467,16 @@ function Player({ items, first }: { items: PlayerItem[]; first: number }) {
               setTime(e.currentTarget.currentTime);
               if (item.end && e.currentTarget.currentTime >= item.end && !e.currentTarget.paused) finished(e.currentTarget);
               checkBuffer(e.currentTarget);
-              // The display corrects itself when it drifts, so this need not be often.
-              if (mirror && Date.now() - lastSync.current > 2000) {
-                lastSync.current = Date.now();
-                sendState();
-              }
             }}
             onWaiting={(e) => onWaiting(e.currentTarget)}
             onDurationChange={(e) => setDuration(e.currentTarget.duration || 0)}
             onPlay={() => {
               setPaused(false);
-              if (mirror) sendState();
             }}
             onPause={() => {
               setPaused(true);
-              if (mirror) sendState();
             }}
-            onSeeked={() => mirror && sendState()}
+            onSeeked={() => {}}
             onError={onPlayError}
             className={cn("h-full w-full bg-black object-contain", item.kind === "audio" && "opacity-0")}
           >

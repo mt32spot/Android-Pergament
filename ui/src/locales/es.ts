@@ -246,6 +246,13 @@ export const es: Record<string, string> = {
   "Open notes": "Abrir notas",
   "In the page": "En la página",
   "In a separate window": "En una ventana aparte",
+  "On its own screen": "En su propia pantalla",
+  "Notes open in the page they belong to, or on a separate screen; Back returns to what you were reading.":
+    "Las notas se abren en la página a la que pertenecen, o en una pantalla aparte; Atrás vuelve a lo que estabas leyendo.",
+  "Open in a separate screen": "Abrir en una pantalla aparte",
+  "Link a Bible reference": "Enlazar una cita bíblica",
+  "Link and open": "Enlazar y abrir",
+  "Highlight": "Resaltar",
   "Notes open next to the text they belong to, or in a window of their own that stays open while you read on.": "Las notas se abren junto al texto al que pertenecen o en una ventana propia que permanece abierta mientras sigues leyendo.",
   "A centered column is easier to read; full width uses the whole window for lists, covers and the reader.": "Una columna centrada es más cómoda de leer; el ancho completo aprovecha toda la ventana para listas, portadas y el lector.",
   "Select text in a publication to highlight it or add a note.": "Selecciona texto en una publicación para resaltarlo o añadir una nota.",

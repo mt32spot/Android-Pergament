@@ -9,7 +9,7 @@ import {
   DropdownMenuRadioItem,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import type { Layout, NoteOpen, Theme } from "@/lib/settings";
+import type { NoteOpen, Theme } from "@/lib/settings";
 import { t, uiLanguages } from "@/lib/i18n";
 import type { UiLangSetting } from "@/lib/i18n";
 
@@ -27,18 +27,13 @@ const themes: { value: Theme; label: string }[] = [
   { value: "dark", label: "Dark" },
 ];
 
-const layouts: { value: Layout; label: string }[] = [
-  { value: "centered", label: "Centered" },
-  { value: "wide", label: "Full width" },
-];
-
 const noteOpens: { value: NoteOpen; label: string }[] = [
   { value: "page", label: "In the page" },
-  { value: "window", label: "In a separate window" },
+  { value: "window", label: "On its own screen" },
 ];
 
 export function InterfaceTab() {
-  const { uiLang, setUiLang, theme, setTheme, layout, setLayout, noteOpen, setNoteOpen } = useApp();
+  const { uiLang, setUiLang, theme, setTheme, noteOpen, setNoteOpen } = useApp();
   return (
     <div className="space-y-10">
       <section>
@@ -46,7 +41,7 @@ export function InterfaceTab() {
         {/* A list rather than buttons, so it keeps its size as languages are added. */}
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
-            <Button variant="outline" aria-label={t("Interface language")} className="min-w-56 justify-between font-normal">
+            <Button variant="outline" aria-label={t("Interface language")} className="w-full justify-between font-normal md:w-auto md:min-w-56">
               {label(uiLangs.find((l) => l.value === uiLang) ?? uiLangs[0])}
               <ChevronDown size={16} className="text-muted" />
             </Button>
@@ -74,20 +69,6 @@ export function InterfaceTab() {
         </ToggleGroup>
       </section>
       <section>
-        <h2 className="mb-3 text-sm font-semibold">{t("Content width")}</h2>
-        {/* A click on the chosen one would turn it off; one always stays chosen. */}
-        <ToggleGroup type="single" aria-label={t("Content width")} value={layout} onValueChange={(v) => v && setLayout(v as typeof layout)}>
-          {layouts.map((x) => (
-            <ToggleGroupItem key={x.value} value={x.value}>
-              {t(x.label)}
-            </ToggleGroupItem>
-          ))}
-        </ToggleGroup>
-        <p className="mt-2 max-w-xl text-sm text-muted">
-          {t("A centered column is easier to read; full width uses the whole window for lists, covers and the reader.")}
-        </p>
-      </section>
-      <section>
         <h2 className="mb-3 text-sm font-semibold">{t("Open notes")}</h2>
         {/* A click on the chosen one would turn it off; one always stays chosen. */}
         <ToggleGroup type="single" aria-label={t("Open notes")} value={noteOpen} onValueChange={(v) => v && setNoteOpen(v as NoteOpen)}>
@@ -98,7 +79,7 @@ export function InterfaceTab() {
           ))}
         </ToggleGroup>
         <p className="mt-2 max-w-xl text-sm text-muted">
-          {t("Notes open next to the text they belong to, or in a window of their own that stays open while you read on.")}
+          {t("Notes open in the page they belong to, or on a separate screen; Back returns to what you were reading.")}
         </p>
       </section>
     </div>

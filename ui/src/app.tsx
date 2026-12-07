@@ -3,22 +3,8 @@ import type { ReactNode } from "react";
 import { ask, message as messageDialog, open as openDialog, save as saveDialog } from "@tauri-apps/plugin-dialog";
 import { listen } from "@tauri-apps/api/event";
 import { getCurrentWebviewWindow } from "@tauri-apps/api/webviewWindow";
-import {
-  ArrowLeft,
-  BookOpen,
-  Ellipsis,
-  FolderInput,
-  Gem,
-  Globe,
-  Home,
-  LibraryBig,
-  Menu,
-  Moon,
-  Search,
-  Settings,
-  Sun,
-  Users,
-} from "lucide-react";
+import { exit, onBackButtonPress, supportsMultipleWindows } from "@tauri-apps/api/app";
+import { ArrowLeft, FolderInput, Globe, Menu, Moon, Search, Settings, Sun } from "lucide-react";
 import { api, samePublication, type PublicationKey, type CatalogEntry, type Language, type Progress, type PubCard, type Target, type UpdateInfo } from "@/lib/api";
 import type { MediaRef } from "@/lib/api";
 import { fieldsOf, sameFields, type NoteDraft, type NoteFields } from "@/lib/notes";
@@ -36,18 +22,15 @@ import {
   sendToNoteWindow,
   type NoteWindowMessage,
 } from "@/lib/note-window";
-import { DISPLAY_CLOSED, DISPLAY_READY, remember, sendToDisplay, type DisplayMessage } from "@/lib/display";
+
 import { currentView, initialNav, navReducer, type Section, type View } from "@/lib/nav";
 import {
   loadFontScale,
-  loadLayout,
   loadReadingFont,
   loadMergeBackups,
   loadNoteOpen,
   loadNoteWindowSize,
-  loadSecondDisplay,
   loadUpdateCheck,
-  saveSecondDisplay,
   saveUpdateCheck,
   loadBibles,
   loadLang,
@@ -55,12 +38,10 @@ import {
   loadTheme,
   prefersDark,
   saveFontScale,
-  saveLayout,
   saveReadingFont,
   saveMergeBackups,
   saveNoteOpen,
   type ReadingFont,
-  type Layout,
   type NoteOpen,
   saveBibles,
   saveLang,
@@ -71,7 +52,8 @@ import {
 import { useSystemDark } from "@/lib/theme";
 import { cn } from "@/lib/utils";
 import { isoDate } from "@/lib/dates";
-import { scroller } from "@/lib/scroll";
+import { runBackInterceptors } from "@/lib/back";
+import { isAndroid } from "@/lib/platform";
 import { nothingSeen, syncNotices } from "@/lib/sync";
 import { resolveUiLang, setUiLang, t, type UiLangSetting } from "@/lib/i18n";
 import { LanguageMenu, type Translations } from "@/components/language-menu";
@@ -121,8 +103,6 @@ interface AppContextValue {
   dark: boolean;
   fontScale: number;
   setFontScale: (n: number) => void;
-  layout: Layout;
-  setLayout: (l: Layout) => void;
   readingFont: ReadingFont;
   setReadingFont: (f: ReadingFont) => void;
   /** Restoring a backup merges it into the data instead of replacing them. */
@@ -131,6 +111,8 @@ interface AppContextValue {
   /** Where a note opens when it is asked for in the page. */
   noteOpen: NoteOpen;
   setNoteOpen: (where: NoteOpen) => void;
+  /** The note fills the app's screen instead of the study pane. */
+  noteFull: boolean;
   importFiles: () => Promise<void>;
   /** Symbol of the Bible last picked per language code. */
   bibles: Record<string, string>;
@@ -214,8 +196,6 @@ interface AppContextValue {
   notesChanged: () => void;
   /** Tell the views that a playlist changed. */
   playlistsChanged: () => void;
-  /** The second display window and what is sent to it. */
-  display: { enabled: boolean; setEnabled: (on: boolean) => Promise<void>; send: (message: DisplayMessage) => void };
   /** The picture in the large view, if one is open. */
   viewer: { src: string; caption: string } | null;
   /** Open a `jwmedia:` picture in the large view (and on the second display). */
@@ -240,10 +220,11 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const [libraryReady, setLibraryReady] = useState(false);
   const [theme, setThemeState] = useState<Theme>(loadTheme);
   const [fontScale, setFontScaleState] = useState(loadFontScale);
-  const [layout, setLayoutState] = useState<Layout>(loadLayout);
   const [readingFont, setReadingFontState] = useState<ReadingFont>(loadReadingFont);
   const [mergeBackups, setMergeBackupsState] = useState(loadMergeBackups);
   const [noteOpen, setNoteOpenState] = useState<NoteOpen>(loadNoteOpen);
+  // On Android a note "on its own screen" is the app's page taken over by the note, not a second window.
+  const [noteFull, setNoteFull] = useState(false);
   const [lang, setLangState] = useState(loadLang);
   const [bibles, setBibles] = useState(loadBibles);
   const [uiLang, setUiLangState] = useState<UiLangSetting>(loadUiLang);
@@ -280,10 +261,6 @@ export function AppProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     document.documentElement.dataset.font = readingFont;
   }, [readingFont]);
-  useEffect(() => {
-    // The widest a page column gets; "wide" leaves only the side padding.
-    document.documentElement.style.setProperty("--page-max", layout === "wide" ? "100000px" : "880px");
-  }, [layout]);
   useEffect(() => {
     api.languages().then(setLanguages).catch(() => setLanguages([]));
   }, []);
@@ -602,49 +579,6 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const playerRef = useRef(player);
   playerRef.current = player;
 
-  // The second display: a window the app sends what to show; one that opens
-  // later is brought up to date with the last thing sent.
-  const [displayOn, setDisplayOn] = useState(loadSecondDisplay);
-  const displayOnRef = useRef(displayOn);
-  const lastDisplay = useRef<DisplayMessage>({ type: "idle" });
-  const turnDisplayOff = useCallback(() => {
-    saveSecondDisplay(false);
-    displayOnRef.current = false;
-    setDisplayOn(false);
-  }, []);
-  const sendDisplay = useCallback((message: DisplayMessage) => {
-    lastDisplay.current = remember(lastDisplay.current, message);
-    if (displayOnRef.current) void sendToDisplay(message);
-  }, []);
-  const setSecondDisplay = useCallback(
-    async (on: boolean) => {
-      saveSecondDisplay(on);
-      displayOnRef.current = on;
-      setDisplayOn(on);
-      try {
-        await (on ? api.openDisplay() : api.closeDisplay());
-      } catch (e) {
-        toast(t("Cannot open the second display: {error}", { error: String(e) }));
-        if (on) turnDisplayOff();
-      }
-    },
-    [toast, turnDisplayOff],
-  );
-  useEffect(() => {
-    if (loadSecondDisplay()) {
-      api.openDisplay().catch((e) => {
-        toast(t("Cannot open the second display: {error}", { error: String(e) }));
-        turnDisplayOff();
-      });
-    }
-    const ready = listen(DISPLAY_READY, () => void sendToDisplay(lastDisplay.current));
-    const closed = listen(DISPLAY_CLOSED, turnDisplayOff);
-    return () => {
-      void ready.then((f) => f());
-      void closed.then((f) => f());
-    };
-    // Runs once: it restores the setting from the last session.
-  }, []);
 
   // A sync merge changed the data: reload what the views show.
   useEffect(() => {
@@ -688,15 +622,12 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const showImage = useCallback(
     (src: string, caption: string) => {
       setViewer({ src, caption });
-      sendDisplay({ type: "image", src, caption });
     },
-    [sendDisplay],
+    [],
   );
   const closeImage = useCallback(() => {
     setViewer(null);
-    // With a recording playing, its player takes the display back.
-    if (!playerRef.current) sendDisplay({ type: "idle" });
-  }, [sendDisplay]);
+  }, []);
 
   const playQueue = useCallback(
     (items: PlayerItem[], index: number) => {
@@ -723,6 +654,15 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const showInWindow = useCallback(
     async (message: NoteWindowMessage): Promise<boolean> => {
       lastNoteMessage.current = message;
+      // Android has no second window, and some desktops have none either: the page itself takes the note over.
+      const secondWindow = !isAndroid && (await supportsMultipleWindows().catch(() => true));
+      if (!secondWindow) {
+        noteDirty.current = false;
+        noteFields.current = null;
+        setNote({ id: message.id, draft: message.draft, fields: message.fields });
+        setNoteFull(true);
+        return true;
+      }
       try {
         const size = loadNoteWindowSize();
         await api.openNoteWindow(size?.width, size?.height);
@@ -768,6 +708,17 @@ export function AppProvider({ children }: { children: ReactNode }) {
       if (!(await askDiscard())) e.preventDefault();
     });
     return () => void closing.then((f) => f());
+  }, []);
+  // Android's Back: step back through the app and close it only at the root.
+  const navRef = useRef(nav);
+  navRef.current = nav;
+  useEffect(() => {
+    const un = onBackButtonPress(() => {
+      if (runBackInterceptors()) return;
+      if (navRef.current.stack.length > 1) dispatch({ type: "back" });
+      else void exit(0);
+    });
+    return () => void un.then((l) => l.unregister());
   }, []);
 
   /** What the study pane's editor holds now, to move it to the note window. */
@@ -840,6 +791,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       if (!(await mayDiscard())) return;
       noteDirty.current = false;
       noteFields.current = null;
+      setNoteFull(false);
       setNote({ id: Date.now(), draft });
     },
     [mayDiscard, noteOpen, noteWindowBusy, showInWindow],
@@ -851,6 +803,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       if (!current() || (!force && !(await mayDiscard())) || !current()) return;
       noteDirty.current = false;
       noteFields.current = null;
+      setNoteFull(false);
       setNote(null);
     },
     [mayDiscard],
@@ -958,11 +911,6 @@ export function AppProvider({ children }: { children: ReactNode }) {
         saveFontScale(n);
         setFontScaleState(n);
       },
-      layout,
-      setLayout: (l) => {
-        saveLayout(l);
-        setLayoutState(l);
-      },
       readingFont,
       setReadingFont: (f) => {
         saveReadingFont(f);
@@ -978,6 +926,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
         saveNoteOpen(where);
         setNoteOpenState(where);
       },
+      noteFull,
       importFiles,
       bibles,
       chooseBible: (code, symbol) =>
@@ -1038,7 +987,6 @@ export function AppProvider({ children }: { children: ReactNode }) {
       keepNote,
       notesChanged,
       playlistsChanged,
-      display: { enabled: displayOn, setEnabled: setSecondDisplay, send: sendDisplay },
       viewer,
       showImage,
       closeImage,
@@ -1053,7 +1001,6 @@ export function AppProvider({ children }: { children: ReactNode }) {
       theme,
       dark,
       fontScale,
-      layout,
       readingFont,
       mergeBackups,
       noteOpen,
@@ -1098,9 +1045,6 @@ export function AppProvider({ children }: { children: ReactNode }) {
       keepNote,
       notesChanged,
       playlistsChanged,
-      displayOn,
-      setSecondDisplay,
-      sendDisplay,
       viewer,
       showImage,
       closeImage,
@@ -1112,125 +1056,6 @@ export function AppProvider({ children }: { children: ReactNode }) {
       {children}
       <Toaster />
     </AppContext.Provider>
-  );
-}
-
-/** Purple strip across the top with the back arrow, like a window title. */
-export function TitleStrip() {
-  const { canGoBack, back } = useApp();
-  return (
-    <div data-tauri-drag-region className="flex h-7 shrink-0 items-center gap-3 border-b border-line bg-surface px-2 text-xs text-muted">
-      <button
-        aria-label={t("Back")}
-        disabled={!canGoBack}
-        onClick={back}
-        className="flex h-6 w-6 items-center justify-center disabled:opacity-40"
-      >
-        <ArrowLeft size={14} />
-      </button>
-      <span data-tauri-drag-region>Pergament</span>
-    </div>
-  );
-}
-
-function RailButton({
-  label,
-  active,
-  onClick,
-  expanded,
-  toggles,
-  children,
-}: {
-  label: string;
-  active: boolean;
-  onClick: () => void;
-  expanded: boolean;
-  /** The button that shows or hides the labels, which reports its state. */
-  toggles?: boolean;
-  children: ReactNode;
-}) {
-  return (
-    <button
-      title={t(label)}
-      aria-label={t(label)}
-      onClick={onClick}
-      aria-current={active ? "page" : undefined}
-      aria-expanded={toggles ? expanded : undefined}
-      className={cn(
-        "flex h-9 w-full items-center gap-3 rounded-md px-2 text-muted hover:bg-bar hover:text-fg focus-visible:outline-2 focus-visible:outline-accent",
-        active && "bg-bar text-fg",
-      )}
-    >
-      <span className="flex w-5 shrink-0 justify-center">{children}</span>
-      {expanded && <span className="text-sm">{t(label)}</span>}
-    </button>
-  );
-}
-
-/** Icon rail on the left; the menu button expands labels. */
-export function Rail() {
-  const { view, switchTo, publications, lang, bibles } = useApp();
-  const [expanded, setExpanded] = useState(false);
-  const bible = pickBible(bibleChoices(lang, publications, []), bibles[lang] ?? null);
-  const inBible =
-    (view.name === "publication" || view.name === "chapters") && publications.some((p) => p.isBible && p.dir === view.dir);
-  const go = (section: Section, v: View) => {
-    setExpanded(false);
-    switchTo(section, v, scroller()?.scrollTop);
-  };
-  const icon = { size: 18, strokeWidth: 1.6 };
-  return (
-    <nav
-      aria-label={t("Main navigation")}
-      className={cn("flex shrink-0 flex-col gap-1 border-r border-line bg-surface p-2 transition-[width] motion-reduce:transition-none", expanded ? "w-52" : "w-[52px]")}>
-      <RailButton label="Menu" toggles active={false} expanded={expanded} onClick={() => setExpanded((e) => !e)}>
-        <Menu {...icon} />
-      </RailButton>
-      <RailButton label="Home" active={view.name === "home"} expanded={expanded} onClick={() => go("home", { name: "home" })}>
-        <Home {...icon} />
-      </RailButton>
-      <RailButton
-        label="Bible"
-        active={inBible || view.name === "bible" || (view.name === "reader" && "chapter" in view.target.kind)}
-        expanded={expanded}
-        onClick={() => go("bible", bible ? { name: "publication", dir: bible.dir! } : { name: "bible" })}
-      >
-        <BookOpen {...icon} />
-      </RailButton>
-      <RailButton
-        label="Library"
-        active={view.name === "library" || view.name === "category" || view.name === "media"}
-        expanded={expanded}
-        onClick={() => go("library", { name: "library" })}
-      >
-        <LibraryBig {...icon} />
-      </RailButton>
-      <RailButton
-        label="Meetings"
-        active={view.name === "meetings"}
-        expanded={expanded}
-        onClick={() => go("meetings", { name: "meetings" })}
-      >
-        <Users {...icon} />
-      </RailButton>
-      <RailButton
-        label="Personal Study"
-        active={view.name === "personal"}
-        expanded={expanded}
-        onClick={() => go("personal", { name: "personal" })}
-      >
-        <Gem {...icon} />
-      </RailButton>
-      <div className="flex-1" />
-      <RailButton
-        label="Settings"
-        active={view.name === "settings"}
-        expanded={expanded}
-        onClick={() => go("settings", { name: "settings" })}
-      >
-        <Settings {...icon} />
-      </RailButton>
-    </nav>
   );
 }
 
@@ -1265,15 +1090,15 @@ function MoreMenu() {
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (!open) return;
-    const close = (e: MouseEvent) => {
+    const close = (e: PointerEvent) => {
       if (!ref.current?.contains(e.target as Node)) setOpen(false);
     };
-    document.addEventListener("mousedown", close);
-    return () => document.removeEventListener("mousedown", close);
+    document.addEventListener("pointerdown", close);
+    return () => document.removeEventListener("pointerdown", close);
   }, [open]);
   const item = (label: string, icon: ReactNode, run: () => void) => (
     <button
-      className="flex w-full items-center gap-3 px-4 py-2.5 text-left text-sm hover:bg-bar"
+      className="flex min-h-12 w-full items-center gap-3 px-4 text-left text-sm active:bg-bar"
       onClick={() => {
         setOpen(false);
         run();
@@ -1286,10 +1111,12 @@ function MoreMenu() {
   return (
     <div ref={ref} className="relative">
       <BarButton label="More" onClick={() => setOpen((o) => !o)}>
-        <Ellipsis size={18} strokeWidth={1.6} />
+        <Menu size={20} strokeWidth={1.6} />
       </BarButton>
       {open && (
-        <div className="absolute right-0 top-9 z-40 w-56 rounded-md border border-line bg-surface py-1 shadow-sm">
+        <div className="absolute right-0 top-full z-40 mt-1 w-64 overflow-hidden rounded-xl border border-line bg-surface py-1 shadow-lg">
+          {item("Search library", <Search size={17} />, () => push({ name: "search" }))}
+          {item("Search and download", <Globe size={17} />, () => push({ name: "online" }))}
           {item("Import .jwpub…", <FolderInput size={17} />, () => void importFiles())}
           {item(dark ? "Light mode" : "Dark mode", dark ? <Sun size={17} /> : <Moon size={17} />, () =>
             setTheme(dark ? "light" : "dark"),
@@ -1345,22 +1172,24 @@ export function AppBar({
   subtitle?: string;
   children?: ReactNode;
 }) {
-  const { push, lang, setLang, publications, section } = useApp();
+  const { lang, setLang, publications, section, canGoBack, back } = useApp();
   const libraryCodes = [...new Set(publications.map((p) => p.langCode).filter((c): c is string => !!c))];
   const translations = useBibleTranslations(section === "bible");
   return (
-    <header className="flex h-12 shrink-0 items-center gap-1 border-b border-line bg-surface pl-4 pr-2">
-      <div className="min-w-0 flex-1 leading-tight">
-        <h1 className="truncate text-sm font-semibold">{title}</h1>
+    <header
+      className="flex min-h-14 shrink-0 items-center gap-1 border-b border-line bg-surface pl-1 pr-2"
+      style={{ paddingTop: "env(safe-area-inset-top)" }}
+    >
+      {canGoBack && (
+        <BarButton label="Back" onClick={back}>
+          <ArrowLeft size={20} strokeWidth={1.6} />
+        </BarButton>
+      )}
+      <div className="min-w-0 flex-1 px-1 leading-tight">
+        <h1 className="truncate text-[15px] font-semibold">{title}</h1>
         {subtitle && <div className="truncate text-[13px] text-muted">{subtitle}</div>}
       </div>
       {children}
-      <BarButton label="Search library" onClick={() => push({ name: "search" })}>
-        <Search size={18} strokeWidth={1.6} />
-      </BarButton>
-      <BarButton label="Search and download" onClick={() => push({ name: "online" })}>
-        <Globe size={18} strokeWidth={1.6} />
-      </BarButton>
       <LanguageMenu value={lang} onChange={setLang} libraryCodes={libraryCodes} translations={translations} />
       <MoreMenu />
     </header>

@@ -1,14 +1,12 @@
 import { StrictMode, useLayoutEffect } from "react";
 import { createRoot } from "react-dom/client";
-import { AppProvider, Rail, TitleStrip, useApp } from "./app";
+import { AppProvider, useApp } from "./app";
 import { GoTo } from "./components/go-to";
-import { CommandPalette } from "./components/command-palette";
 import { ImageViewer } from "./components/image-viewer";
 import { PlayerHost } from "./components/player-host";
-import { isDisplayWindow } from "./lib/display";
 import { isNoteWindow } from "./lib/note-window";
 import { NoteWindowView } from "./views/note-window";
-import { DisplayView } from "./views/display";
+import { NoteScreen } from "./components/notes";
 import { ChaptersView } from "./views/chapters";
 import { HomeView } from "./views/home";
 import { BibleView } from "./views/bible";
@@ -23,6 +21,8 @@ import { ReaderView } from "./views/reader";
 import { SettingsView } from "./views/settings";
 import { SearchView } from "./views/search";
 import { t } from "./lib/i18n";
+import { cn } from "./lib/utils";
+import { BookOpen, Gem, Home, LibraryBig, Users } from "lucide-react";
 import { installFocusModality } from "./lib/focus";
 import { watchDesignClasses } from "./lib/design-classes";
 import { restoreScroll, scroller } from "./lib/scroll";
@@ -67,16 +67,62 @@ function CurrentView() {
   }
 }
 
-function Shell() {
-  const { back } = useApp();
+function MobileNav() {
+  const { view, switchTo } = useApp();
+  const go = (section: "home" | "bible" | "library" | "meetings" | "personal", v: Parameters<typeof switchTo>[1]) =>
+    switchTo(section, v);
+  const items = [
+    { label: "Home", icon: Home, active: view.name === "home", to: () => go("home", { name: "home" }) },
+    {
+      label: "Bible",
+      icon: BookOpen,
+      active: view.name === "bible" || view.name === "publication" || view.name === "chapters" || view.name === "reader",
+      to: () => go("bible", { name: "bible" }),
+    },
+    {
+      label: "Library",
+      icon: LibraryBig,
+      active: view.name === "library" || view.name === "category" || view.name === "media" || view.name === "search" || view.name === "online",
+      to: () => go("library", { name: "library" }),
+    },
+    { label: "Meetings", icon: Users, active: view.name === "meetings", to: () => go("meetings", { name: "meetings" }) },
+    {
+      label: "Personal",
+      icon: Gem,
+      active: view.name === "personal" || view.name === "playlist",
+      to: () => go("personal", { name: "personal" }),
+    },
+  ];
   return (
-    <div
-      className="flex h-full flex-col"
-      onMouseUp={(e) => {
-        // Mouse "back" button.
-        if (e.button === 3) back();
-      }}
+    <nav
+      aria-label={t("Main navigation")}
+      className="flex shrink-0 items-stretch border-t border-line bg-surface"
+      style={{ paddingBottom: "env(safe-area-inset-bottom)" }}
     >
+      {items.map(({ label, icon: Icon, active, to }) => (
+        <button
+          key={label}
+          title={t(label)}
+          aria-label={t(label)}
+          aria-current={active ? "page" : undefined}
+          onClick={to}
+          className={cn(
+            "relative flex min-h-[var(--nav-h)] flex-1 flex-col items-center justify-center gap-1 pt-1.5 text-xs active:bg-bar",
+            active ? "font-semibold text-fg" : "text-muted",
+          )}
+        >
+          {active && <span className="absolute top-0 h-0.5 w-9 rounded-full bg-accent" />}
+          <Icon size={25} strokeWidth={1.6} />
+          <span>{t(label)}</span>
+        </button>
+      ))}
+    </nav>
+  );
+}
+
+function Shell() {
+  return (
+    <div className="flex h-full flex-col">
       <a
         href="#content"
         onClick={(e) => {
@@ -87,19 +133,16 @@ function Shell() {
       >
         {t("Skip to content")}
       </a>
-      <TitleStrip />
-      <div className="flex min-h-0 flex-1">
-        <Rail />
-        <main id="content" tabIndex={-1} className="relative flex min-w-0 flex-1 flex-col bg-bg outline-none">
-          <div className="flex min-h-0 flex-1 flex-col">
-            <CurrentView />
-          </div>
+      <div className="flex min-h-0 flex-1 flex-col">
+        <main id="content" tabIndex={-1} className="relative flex min-h-0 flex-1 flex-col overflow-hidden bg-bg outline-none">
+          <CurrentView />
           <PlayerHost />
           <ImageViewer />
           <GoTo />
-          <CommandPalette />
         </main>
       </div>
+      <MobileNav />
+      <NoteScreen />
     </div>
   );
 }
@@ -107,12 +150,10 @@ function Shell() {
 installFocusModality();
 watchDesignClasses();
 
-// The second display and the note window are the same page in other windows; each shows only what the app sends.
+// The note window is the same page in another window; it shows only what the app sends.
 createRoot(document.getElementById("root")!).render(
   <StrictMode>
-    {isDisplayWindow() ? (
-      <DisplayView />
-    ) : isNoteWindow() ? (
+    {isNoteWindow() ? (
       <NoteWindowView />
     ) : (
       <AppProvider>

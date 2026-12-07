@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { MouseEvent as ReactMouseEvent } from "react";
-import { ChevronLeft, ChevronRight, Newspaper, PanelRightClose, PanelRightOpen } from "lucide-react";
+import { ChevronLeft, ChevronRight, Newspaper, PanelRightClose, PanelRightOpen, X } from "lucide-react";
 import { AppBar, BarButton, useApp } from "@/app";
 import {
   api,
@@ -31,6 +31,7 @@ import { addDays, fromDateNumber, isoDate, longDate } from "@/lib/dates";
 import { ReferencePane, type PaneRef } from "@/components/reference-pane";
 import { usePublication } from "./publication";
 import { t } from "@/lib/i18n";
+import { pushBackInterceptor } from "@/lib/back";
 
 /** How a followed link changes the pane: new stack, deeper, or retry in place. */
 type RefMode = "root" | "push" | "replace";
@@ -78,8 +79,6 @@ export function ReaderView({
     publications,
     playRecording,
     showImage,
-    viewer,
-    layout,
     note: written,
     releaseNote,
     keepNote,
@@ -95,7 +94,7 @@ export function ReaderView({
   /** Verses of the chapter the Research Guide has excerpts for. */
   const [research, setResearch] = useState<number[]>([]);
   const [selected, setSelected] = useState<string | null>(null);
-  const [paneOpen, setPaneOpen] = useState(true);
+  const [paneOpen, setPaneOpen] = useState(false);
   const articleRef = useRef<HTMLDivElement>(null);
   const bookmarkBlock = useRef<BookmarkAnchor | null>(null);
   /** Answers typed on this page, which win over the loaded ones until they are reloaded. */
@@ -448,17 +447,40 @@ export function ReaderView({
   const [toolbar, setToolbar] = useState<Toolbar | null>(null);
   const closeToolbar = useCallback(() => setToolbar(null), []);
 
-  const onArticleMouseUp = () => {
+  /** What the toolbar acts on for the current selection, or null when nothing is selected in the text. */
+  const readSelection = useCallback((): Toolbar | null => {
     const root = articleRef.current;
     const sel = window.getSelection();
-    if (!root || !sel || sel.isCollapsed || !root.contains(sel.anchorNode)) return;
+    if (!root || !sel || sel.isCollapsed || !root.contains(sel.anchorNode)) return null;
     const range = sel.getRangeAt(0);
     const ranges = selectionRanges(root, range);
-    if (ranges.length === 0) return;
+    if (ranges.length === 0) return null;
     bookmarkBlock.current = { blockType: ranges[0].blockType, blockIdentifier: ranges[0].identifier };
-    const rect = range.getBoundingClientRect();
-    setToolbar({ x: rect.left + rect.width / 2, y: rect.top - 6, ranges, text: rangeText(range) });
+    return { ranges, text: rangeText(range) };
+  }, []);
+
+  const onArticleMouseUp = () => {
+    const selection = readSelection();
+    if (selection) setToolbar(selection);
   };
+
+  // Android selects with a long press and hands, not with a mouse release: follow the selection itself.
+  useEffect(() => {
+    let timer = 0;
+    const changed = () => {
+      window.clearTimeout(timer);
+      timer = window.setTimeout(() => {
+        // The article mounts and unmounts with the page, so it is looked up at the time of the selection.
+        const selection = readSelection();
+        if (selection) setToolbar(selection);
+      }, 250);
+    };
+    document.addEventListener("selectionchange", changed);
+    return () => {
+      window.clearTimeout(timer);
+      document.removeEventListener("selectionchange", changed);
+    };
+  }, [readSelection]);
 
   const userAction = async (run: () => Promise<unknown>) => {
     try {
@@ -546,8 +568,7 @@ export function ReaderView({
     bookmarkBlock.current = block ? { blockType: block.blockType, blockIdentifier: block.identifier } : null;
     const mark = hl && user.marks.find((m) => m.guid === hl.dataset.guid);
     if (mark) {
-      const rect = hl.getBoundingClientRect();
-      setToolbar({ x: rect.left + rect.width / 2, y: rect.top - 6, mark });
+      setToolbar({ mark });
       return;
     }
     const verse = el.closest(".vl, .cl")?.closest<HTMLElement>("span.v[id]");
@@ -613,21 +634,6 @@ export function ReaderView({
     replace({ name: "reader", target: chapterTarget(target.publication, b, c) });
   };
 
-  useEffect(() => {
-    if (!paged) return;
-    const onKey = (e: KeyboardEvent) => {
-      if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return;
-      // Keys pressed in the note editor belong to it.
-      if (e.target instanceof Element && e.target.closest("[data-note-editor], [role=dialog], [role=menu]")) return;
-      // A picture or the full-size player over the page has the keys (the player marks the ones it took).
-      if (viewer || e.defaultPrevented) return;
-      if (e.key === "ArrowLeft" && !e.altKey) go(-1);
-      if (e.key === "ArrowRight" && !e.altKey) go(1);
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  });
-
   const docFootnotes = !chapter && split ? Object.keys(split.footnotes) : [];
   /** The inline draft is new, or its note is not among this page's notes: it shows above them. */
   const detached = inlineNote !== null && (!inlineNote.draft.note.guid || !user.notes.some((n) => n.guid === inlineNote.draft.note.guid));
@@ -641,6 +647,11 @@ export function ReaderView({
     if (!paneOpen) releaseNote();
     else if (refs.length > 0) keepNote();
   }, [paneOpen, refs.length, releaseNote, keepNote]);
+  // The study sheet takes Android's Back before the app leaves the reader.
+  useEffect(() => (paneOpen ? pushBackInterceptor(() => {
+    setPaneOpen(false);
+    return true;
+  }) : undefined), [paneOpen]);
   const subtitle = detail?.card.title ?? "";
   const edge =
     "absolute top-1/2 z-10 flex h-10 w-7 -translate-y-1/2 items-center justify-center rounded-md border border-line bg-surface text-muted hover:bg-bar hover:text-fg";
@@ -680,8 +691,8 @@ export function ReaderView({
           </BarButton>
         )}
       </AppBar>
-      <div className="flex min-h-0 flex-1">
-        <div className="relative min-w-0 flex-1">
+      <div className="flex min-h-0 flex-1 flex-col">
+        <div className="relative min-h-0 min-w-0 flex-1">
           {paged && (
             <>
               <button
@@ -701,7 +712,7 @@ export function ReaderView({
             </>
           )}
           <div className="h-full overflow-y-auto bg-surface">
-            <div className={cn("mx-auto px-12 py-6", layout === "centered" && (chapter ? "max-w-[46rem]" : "max-w-3xl"))}>
+            <div className={cn("mx-auto w-full px-4 py-6", chapter ? "max-w-[46rem]" : "max-w-3xl")}>
               {split && (
                 <div
                   ref={articleRef}
@@ -722,8 +733,25 @@ export function ReaderView({
             </div>
           </div>
         </div>
+        {hasPane && paneOpen && (
+          <div className="fixed inset-0 z-20 bg-black/30" onClick={() => setPaneOpen(false)} aria-hidden="true" />
+        )}
         {hasPane && paneOpen && refs.length > 0 && (
-          <aside aria-label={t("Study pane")} className="study-pane w-[min(44%,640px)] shrink-0 border-l border-line bg-surface text-[0.93rem] leading-relaxed">
+          <aside
+            aria-label={t("Study pane")}
+            className="study-pane fixed inset-x-0 bottom-0 z-30 flex max-h-[82vh] flex-col overflow-y-auto rounded-t-2xl border-t border-line bg-surface text-[0.95rem] leading-relaxed shadow-2xl"
+            style={{ paddingBottom: "env(safe-area-inset-bottom)" }}
+          >
+            <div className="sticky top-0 z-10 flex shrink-0 items-center justify-center bg-surface px-3 pb-1 pt-2">
+              <span className="h-1 w-10 rounded-full bg-line" />
+              <button
+                aria-label={t("Close")}
+                onClick={() => setPaneOpen(false)}
+                className="absolute right-1 top-0 flex h-10 w-10 items-center justify-center rounded-full text-muted active:bg-bar"
+              >
+                <X size={20} />
+              </button>
+            </div>
             <ReferencePane
               pref={refs[refs.length - 1]}
               onBack={() => setRefs((r) => r.slice(0, -1))}
@@ -738,8 +766,19 @@ export function ReaderView({
             aria-label={t("Study pane")}
             ref={paneRef}
             onClick={onPaneClick}
-            className="study-pane w-[min(44%,640px)] shrink-0 overflow-y-auto border-l border-line bg-surface px-5 py-4 text-[0.93rem] leading-relaxed"
+            className="study-pane fixed inset-x-0 bottom-0 z-30 flex max-h-[82vh] flex-col overflow-y-auto rounded-t-2xl border-t border-line bg-surface px-4 text-[0.95rem] leading-relaxed shadow-2xl"
+            style={{ paddingBottom: "calc(1.5rem + env(safe-area-inset-bottom))" }}
           >
+            <div className="sticky top-0 z-10 -mx-4 mb-3 flex shrink-0 items-center justify-center bg-surface/95 px-4 py-2 backdrop-blur">
+              <span className="h-1 w-10 rounded-full bg-line" />
+              <button
+                aria-label={t("Close")}
+                onClick={() => setPaneOpen(false)}
+                className="absolute right-2 top-1 flex h-10 w-10 items-center justify-center rounded-full text-muted active:bg-bar"
+              >
+                <X size={20} />
+              </button>
+            </div>
             {(user.notes.length > 0 || detached) && (
               <section className="mb-6 flex flex-col gap-2">
                 <h3 className="text-sm font-semibold">{t("My notes")}</h3>
@@ -797,8 +836,6 @@ export function ReaderView({
       </div>
       {toolbar && (
         <MarkToolbar
-          x={toolbar.x}
-          y={toolbar.y}
           current={toolbar.mark?.color}
           onColor={colorChosen}
           onNote={() => void noteChosen()}
@@ -810,10 +847,8 @@ export function ReaderView({
   );
 }
 
-/** Where the highlight toolbar is and what it acts on: a new selection or a highlight. */
+/** What the highlight toolbar acts on: a new selection or a highlight. */
 interface Toolbar {
-  x: number;
-  y: number;
   ranges?: MarkRange[];
   mark?: Mark;
   /** The selected text, for a new selection. */

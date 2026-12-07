@@ -333,9 +333,6 @@ fn remove_media(state: State<'_, AppState>, id: i64) -> ApiResult<()> {
     Ok(())
 }
 
-/// Label of the second display window.
-const DISPLAY: &str = "display";
-
 /// The year text for the display's idle screen.
 #[tauri::command(async)]
 fn year_text(
@@ -346,49 +343,6 @@ fn year_text(
     api::year_text(&*state.lib()?, &lang, year)
 }
 
-/// Open the second display: a black window that is shown fullscreen on a
-/// monitor other than the app's, if there is one. Wayland compositors decide
-/// where a window goes, so on some setups it has to be moved there by hand.
-/// Async, like every command that builds a window: on Windows, building one in
-/// a synchronous command deadlocks the main thread and hangs the app.
-#[tauri::command(async)]
-fn open_display(app: AppHandle) -> ApiResult<()> {
-    if let Some(existing) = app.get_webview_window(DISPLAY) {
-        return existing.show().map_err(|e| e.to_string());
-    }
-    let current = app
-        .get_webview_window("main")
-        .and_then(|w| w.current_monitor().ok().flatten());
-    // Without knowing the app's monitor, any monitor could be the app's own.
-    let other = current.and_then(|c| {
-        app.available_monitors()
-            .unwrap_or_default()
-            .into_iter()
-            .find(|m| c.position() != m.position() || c.size() != m.size())
-    });
-    let mut builder =
-        WebviewWindowBuilder::new(&app, DISPLAY, WebviewUrl::App("index.html".into()))
-            .title("Pergament")
-            .background_color(tauri::window::Color(0, 0, 0, 255));
-    builder = match other {
-        Some(monitor) => {
-            let at = monitor.position().to_logical::<f64>(monitor.scale_factor());
-            builder.position(at.x, at.y).fullscreen(true)
-        }
-        None => builder.inner_size(1280.0, 720.0),
-    };
-    builder.build().map_err(|e| e.to_string())?;
-    Ok(())
-}
-
-#[tauri::command]
-fn close_display(app: AppHandle) -> ApiResult<()> {
-    match app.get_webview_window(DISPLAY) {
-        Some(w) => w.close().map_err(|e| e.to_string()),
-        None => Ok(()),
-    }
-}
-
 /// Label of the window notes are written in.
 const NOTE: &str = "note";
 
@@ -397,19 +351,28 @@ const NOTE: &str = "note";
 #[tauri::command(async)]
 fn open_note_window(app: AppHandle, width: Option<f64>, height: Option<f64>) -> ApiResult<()> {
     if let Some(existing) = app.get_webview_window(NOTE) {
-        existing.unminimize().map_err(|e| e.to_string())?;
-        existing.show().map_err(|e| e.to_string())?;
-        return existing.set_focus().map_err(|e| e.to_string());
+        #[cfg(desktop)]
+        {
+            let _ = existing.unminimize();
+        }
+        let _ = existing.show();
+        let _ = existing.set_focus();
+        return Ok(());
     }
-    WebviewWindowBuilder::new(&app, NOTE, WebviewUrl::App("index.html".into()))
+    let builder = WebviewWindowBuilder::new(&app, NOTE, WebviewUrl::App("index.html".into()));
+    // A desktop-sized note window; on Android the system gives it the whole screen.
+    #[cfg(desktop)]
+    let builder = builder
         .title("Pergament")
         .inner_size(
             width.unwrap_or(520.0).max(380.0),
             height.unwrap_or(560.0).max(320.0),
         )
-        .min_inner_size(380.0, 320.0)
-        .build()
-        .map_err(|e| e.to_string())?;
+        .min_inner_size(380.0, 320.0);
+    // Android shows a note on the app's own screen, drawn by the page; it opens no window.
+    #[cfg(not(desktop))]
+    let _ = (width, height);
+    builder.build().map_err(|e| e.to_string())?;
     Ok(())
 }
 
@@ -2017,6 +1980,26 @@ fn open_backups_folder(state: State<'_, AppState>) -> ApiResult<()> {
     open::that_detached(&dir).map_err(|e| e.to_string())
 }
 
+/// The data directory on Android. `dirs` has no XDG there, and the app may not
+/// write `/data/local/tmp`, so use the app's own `/data/user/0/<package>`.
+#[cfg(target_os = "android")]
+fn android_root() -> Option<PathBuf> {
+    fn package() -> Option<String> {
+        let cmdline = std::fs::read("/proc/self/cmdline").ok()?;
+        let name = cmdline.split(|b| *b == 0).next()?;
+        let name = std::str::from_utf8(name).ok()?.trim();
+        (!name.is_empty()).then(|| name.to_owned())
+    }
+    let pkg = package().unwrap_or_else(|| "io.github.v3rm1n.pergament".to_owned());
+    let base = PathBuf::from("/data/user/0").join(pkg);
+    base.is_dir().then(|| pergament::library::app_dir(&base))
+}
+#[cfg(not(target_os = "android"))]
+fn android_root() -> Option<PathBuf> {
+    None
+}
+
+#[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     // Tauri restarts `$APPIMAGE` when it is set; one inherited from another AppImage is not this app.
     if app_update::stray_appimage() {
@@ -2026,11 +2009,14 @@ pub fn run() {
     let root = std::env::var_os("PERGAMENT_LIBRARY")
         .map(PathBuf::from)
         .or_else(|| dirs::data_dir().map(|d| pergament::library::app_dir(&d)))
-        .expect("no data directory (set XDG_DATA_HOME or PERGAMENT_LIBRARY)");
+        .or_else(|| dirs::home_dir().map(|d| pergament::library::app_dir(&d)))
+        .or_else(android_root)
+        .unwrap_or_else(|| PathBuf::from("/data/local/tmp/pergament"));
     let cache = std::env::var_os("PERGAMENT_CACHE")
         .map(PathBuf::from)
         .or_else(|| dirs::cache_dir().map(|d| pergament::library::app_dir(&d)))
-        .expect("no cache directory (set XDG_CACHE_HOME or PERGAMENT_CACHE)");
+        .or_else(|| dirs::home_dir().map(|d| pergament::library::app_dir(&d)))
+        .unwrap_or_else(|| root.join("cache"));
     let library = Library::open(&root).expect("cannot open library");
     let (search, search_rx) = SearchRebuildQueue::new();
     std::fs::create_dir_all(library.media_dir()).expect("cannot create media directory");
@@ -2070,10 +2056,6 @@ pub fn run() {
                 return;
             }
             match window.label() {
-                // Tell the app the display was closed, so the setting follows.
-                DISPLAY => {
-                    let _ = app.emit_to("main", "display-closed", ());
-                }
                 // The app forgets the note it sent there.
                 NOTE => {
                     let _ = app.emit_to("main", "note-closed", ());
@@ -2081,9 +2063,6 @@ pub fn run() {
                 // Neither window outlives the app window. The app already asked
                 // about unsaved text, so the note window goes without asking again.
                 "main" => {
-                    if let Some(display) = app.get_webview_window(DISPLAY) {
-                        let _ = display.close();
-                    }
                     if let Some(note) = app.get_webview_window(NOTE) {
                         let _ = note.destroy();
                     }
@@ -2169,8 +2148,6 @@ pub fn run() {
             restart_app,
             media_links,
             year_text,
-            open_display,
-            close_display,
             open_note_window,
             media_category,
             download_media,

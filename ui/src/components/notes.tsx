@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { ChevronDown, ChevronUp, Copy, NotebookPen, SquareArrowOutUpRight, Trash2 } from "lucide-react";
+import { ArrowLeft, ChevronDown, ChevronUp, Copy, NotebookPen, SquareArrowOutUpRight, Trash2, X } from "lucide-react";
+import { pushBackInterceptor } from "@/lib/back";
 import { useApp } from "@/app";
 import { api, type MarkdownRequest, type Note } from "@/lib/api";
 import { fieldsOf, parseTags, sameFields, type NoteDraft, type NoteFields } from "@/lib/notes";
@@ -14,18 +15,17 @@ import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { t } from "@/lib/i18n";
 
-/** Color swatches plus note and delete actions, shown at a selection or highlight. */
+/**
+ * Color swatches plus note and delete actions, shown at a selection or highlight.
+ * A bar along the bottom, so it never fights the system's own selection handles.
+ */
 export function MarkToolbar({
-  x,
-  y,
   current,
   onColor,
   onNote,
   onDelete,
   onClose,
 }: {
-  x: number;
-  y: number;
   current?: number;
   onColor: (color: number) => void;
   onNote: () => void;
@@ -34,44 +34,76 @@ export function MarkToolbar({
 }) {
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => {
-    const close = (e: MouseEvent) => {
+    const close = (e: PointerEvent) => {
       if (!ref.current?.contains(e.target as Node)) onClose();
     };
     const esc = (e: KeyboardEvent) => e.key === "Escape" && onClose();
-    document.addEventListener("mousedown", close);
+    document.addEventListener("pointerdown", close);
     document.addEventListener("keydown", esc);
+    const back = pushBackInterceptor(() => {
+      onClose();
+      return true;
+    });
     return () => {
-      document.removeEventListener("mousedown", close);
+      document.removeEventListener("pointerdown", close);
       document.removeEventListener("keydown", esc);
+      back();
     };
   }, [onClose]);
   return (
     <div
       ref={ref}
-      style={{ left: x, top: y }}
-      className="fixed z-50 flex -translate-x-1/2 -translate-y-full items-center gap-1.5 rounded-md border border-line bg-surface px-2 py-1.5 shadow-sm"
+      role="toolbar"
+      aria-label={t("Highlight")}
+      onPointerDown={(e) => e.preventDefault()}
+      style={{ bottom: "calc(var(--nav-h) + env(safe-area-inset-bottom))" }}
+      className="fixed inset-x-0 z-50 transform-gpu border-t border-line bg-surface px-2 pb-2 pt-2 shadow-[0_-6px_24px_rgba(0,0,0,0.25)]"
     >
-      {HIGHLIGHT_COLORS.map((c) => (
+      <div className="mx-auto flex max-w-lg items-center justify-between gap-0.5">
+        {HIGHLIGHT_COLORS.map((c) => (
+          <button
+            key={c.index}
+            title={t(c.name)}
+            aria-label={t("Highlight {color}", { color: t(c.name) })}
+            onClick={() => onColor(c.index)}
+            className="flex h-11 w-11 items-center justify-center rounded-full active:bg-bar"
+          >
+            <span
+              className={cn(
+                `hl-dot-${c.index} h-5 w-5 rounded-full ring-1 ring-black/20`,
+                current === c.index && "ring-2 ring-fg",
+              )}
+            />
+          </button>
+        ))}
+        <span className="h-7 w-px bg-line" />
         <button
-          key={c.index}
-          title={t(c.name)}
-          aria-label={t("Highlight {color}", { color: t(c.name) })}
-          onClick={() => onColor(c.index)}
-          className={cn(
-            `hl-dot-${c.index} h-6 w-6 rounded-full ring-1 ring-black/20`,
-            current === c.index && "ring-2 ring-fg",
-          )}
-        />
-      ))}
-      <span className="mx-1 h-5 w-px bg-line" />
-      <button title={t("Note")} aria-label={t("Add note")} onClick={onNote} className="p-1 hover:text-accent">
-        <NotebookPen size={18} />
-      </button>
-      {onDelete && (
-        <button title={t("Remove highlight")} aria-label={t("Remove highlight")} onClick={onDelete} className="p-1 hover:text-accent">
-          <Trash2 size={18} />
+          title={t("Note")}
+          aria-label={t("Add note")}
+          onClick={onNote}
+          className="flex h-11 items-center gap-1 rounded-md px-2 text-sm active:bg-bar"
+        >
+          <NotebookPen size={18} />
         </button>
-      )}
+        {onDelete && (
+          <button
+            title={t("Remove highlight")}
+            aria-label={t("Remove highlight")}
+            onClick={onDelete}
+            className="flex h-11 w-11 items-center justify-center rounded-full active:bg-bar"
+          >
+            <Trash2 size={18} />
+          </button>
+        )}
+        <button
+          title={t("Close")}
+          aria-label={t("Close")}
+          onClick={onClose}
+          className="flex h-11 w-11 items-center justify-center rounded-full active:bg-bar"
+        >
+          <X size={18} />
+        </button>
+      </div>
     </div>
   );
 }
@@ -339,16 +371,10 @@ export function NoteForm({
   useEffect(() => {
     if (focus) titleRef.current?.focus();
   }, [focus]);
-  /**
-   * Ctrl+L, or Cmd+L on a Mac, makes the selection a link; a Bible reference links to its verses. Ctrl+P does the same
-   * and opens the first verses linked, where the form can open them.
-   */
-  const onContentKey = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
-    if (!(e.ctrlKey || e.metaKey) || e.shiftKey || e.altKey || e.nativeEvent.isComposing) return;
-    const key = e.key.toLowerCase();
-    if (key !== "l" && !(key === "p" && onOpenLink)) return;
-    e.preventDefault();
-    const area = e.currentTarget;
+  /** Makes the selected text a link; a Bible reference links to its verses, and `open` opens the first of them. */
+  const linkSelection = (open: boolean) => {
+    const area = contentRef.current;
+    if (!area || area.selectionStart === area.selectionEnd) return;
     const edit = linkEdit(area.value, area.selectionStart, area.selectionEnd, books);
     area.setSelectionRange(edit.start, edit.end);
     // Typed through the browser, the link can be undone; where that is missing, the text is set directly.
@@ -358,7 +384,7 @@ export function NoteForm({
       caret.current = edit.caret;
       setContent(area.value.slice(0, edit.start) + edit.text + area.value.slice(edit.end));
     }
-    if (key === "p" && edit.href) onOpenLink?.(edit.href);
+    if (open && edit.href) onOpenLink?.(edit.href);
   };
   /** Links in the preview open in the app or the browser, not in the editor's window. */
   const openLink = (e: React.MouseEvent) => {
@@ -380,16 +406,23 @@ export function NoteForm({
         className="h-auto py-2 text-base"
       />
       <div role="group" aria-label={t("Note")} className="-mb-1.5 flex items-center justify-end gap-1 text-xs">
-        {!preview && (
-          <span className="mr-auto text-muted">
-            {t("Ctrl+L: link a Bible reference")}
-            {onOpenLink && (
-              <>
-                {" · "}
-                <span>{t("Ctrl+P: link and open a Bible reference")}</span>
-              </>
-            )}
-          </span>
+        {!preview && books && (
+          <button
+            type="button"
+            onClick={() => linkSelection(false)}
+            className="mr-auto rounded px-1.5 py-1 text-muted active:bg-bar"
+          >
+            {t("Link a Bible reference")}
+          </button>
+        )}
+        {!preview && onOpenLink && books && (
+          <button
+            type="button"
+            onClick={() => linkSelection(true)}
+            className="rounded px-1.5 py-1 text-muted active:bg-bar"
+          >
+            {t("Link and open")}
+          </button>
         )}
         {[false, true].map((on) => (
           <button
@@ -420,7 +453,6 @@ export function NoteForm({
           rows={6}
           value={content}
           onChange={(e) => setContent(e.target.value)}
-          onKeyDown={onContentKey}
           className="min-h-0 flex-1 resize-none text-base"
         />
       )}
@@ -454,8 +486,31 @@ export function NoteForm({
   );
 }
 
-/** Whether a key press asks to move the note to its window: Ctrl+Shift+O, or Cmd+Shift+O on a Mac. */
-const isPopOut = (e: React.KeyboardEvent) => (e.ctrlKey || e.metaKey) && e.shiftKey && !e.altKey && e.key.toLowerCase() === "o";
+/**
+ * Saving and deleting the note being written: it stays open until the backend
+ * agreed, so a failure does not lose the text, and a second click does nothing.
+ */
+function useNoteWriter(id: number | undefined) {
+  const { closeNote, notesChanged, toast } = useApp();
+  const busy = useRef(false);
+  const [saving, setSaving] = useState<number | null>(null);
+  const run = (action: () => Promise<unknown>) => {
+    if (busy.current) return;
+    busy.current = true;
+    setSaving(id ?? null);
+    action()
+      .then(() => {
+        notesChanged();
+        return closeNote(id, { force: true });
+      })
+      .catch((e) => toast(String(e)))
+      .finally(() => {
+        busy.current = false;
+        setSaving(null);
+      });
+  };
+  return { saving, run };
+}
 
 /**
  * The note being written in the reader's study pane, in place of its card. It
@@ -463,27 +518,13 @@ const isPopOut = (e: React.KeyboardEvent) => (e.ctrlKey || e.metaKey) && e.shift
  * The app's own links in its preview open with `onAppLink`, else in the app.
  */
 export function InlineNoteEditor({ onAppLink }: { onAppLink?: (href: string) => void }) {
-  const { note, closeNote, setNoteDirty, setNoteFields, popOutNote, notesChanged, toast, view, publications, lang, bibles, openLink } =
+  const { note, noteFull, closeNote, setNoteDirty, setNoteFields, popOutNote, toast, view, publications, lang, bibles, openLink } =
     useApp();
-  /** Set while a save or delete runs, so a second click does not save the note twice. */
-  const busy = useRef(false);
-  const [saving, setSaving] = useState<number | null>(null);
   const bible = useLinkBible(view.name === "reader" ? view.target.publication : null, publications, lang, bibles);
-  if (!note || note.moving) return null;
+  const { saving, run } = useNoteWriter(note?.id);
+  // On its own screen the note is drawn by the app's page, not by the pane.
+  if (!note || note.moving || noteFull) return null;
   const { id, draft } = note;
-  // The editor stays open until the backend agreed, so a failure does not lose the text.
-  const run = (action: () => Promise<unknown>) => {
-    if (busy.current) return;
-    busy.current = true;
-    setSaving(id);
-    action()
-      .then(() => {
-        notesChanged();
-        return closeNote(id, { force: true });
-      })
-      .catch((e) => toast(String(e)))
-      .finally(() => { busy.current = false; setSaving(null); });
-  };
   const label = draft.note.guid ? t("Edit note") : t("New note");
   return (
     <section
@@ -491,11 +532,7 @@ export function InlineNoteEditor({ onAppLink }: { onAppLink?: (href: string) => 
       aria-label={label}
       data-note-editor
       onKeyDown={(e) => {
-        if (isPopOut(e)) {
-          e.preventDefault();
-          e.stopPropagation();
-          void popOutNote();
-        } else if (e.key === "Escape") {
+        if (e.key === "Escape") {
           e.stopPropagation();
           void closeNote(id);
         }
@@ -506,8 +543,8 @@ export function InlineNoteEditor({ onAppLink }: { onAppLink?: (href: string) => 
         <h4 className="text-sm font-semibold">{label}</h4>
         <button
           type="button"
-          title={t("Open in window (Ctrl+Shift+O)")}
-          aria-label={t("Open in window (Ctrl+Shift+O)")}
+          title={t("Open in a separate screen")}
+          aria-label={t("Open in a separate screen")}
           onClick={() => void popOutNote()}
           className="p-1 text-muted hover:text-accent"
         >
@@ -530,5 +567,67 @@ export function InlineNoteEditor({ onAppLink }: { onAppLink?: (href: string) => 
         onDelete={draft.note.guid ? () => run(() => api.deleteNote(draft.note.guid!)) : undefined}
       />
     </section>
+  );
+}
+
+/**
+ * A note on a screen of its own, for a phone: the app's page steps aside and the
+ * form fills the screen, with Back closing it after asking about unsaved text.
+ */
+export function NoteScreen({ onAppLink }: { onAppLink?: (href: string) => void }) {
+  const { note, noteFull, closeNote, setNoteDirty, toast, view, publications, lang, bibles, openLink } = useApp();
+  const bible = useLinkBible(view.name === "reader" ? view.target.publication : null, publications, lang, bibles);
+  const id = note?.id;
+  const { saving, run } = useNoteWriter(id);
+  // Android's Back leaves the note, after the question about unsaved text.
+  useEffect(() => {
+    if (!noteFull) return;
+    return pushBackInterceptor(() => {
+      void closeNote(id);
+      return true;
+    });
+  }, [noteFull, id, closeNote]);
+  if (!noteFull || !note) return null;
+  const { draft } = note;
+  const label = draft.note.guid ? t("Edit note") : t("New note");
+  return (
+    <div
+      role="dialog"
+      aria-modal="true"
+      aria-label={label}
+      data-note-editor
+      className="fixed inset-0 z-40 flex flex-col gap-3 bg-surface p-4 text-fg"
+      style={{
+        paddingTop: "calc(0.75rem + env(safe-area-inset-top))",
+        paddingBottom: "calc(0.75rem + env(safe-area-inset-bottom))",
+      }}
+    >
+      <div className="flex items-center gap-1">
+        <button
+          type="button"
+          onClick={() => void closeNote(id)}
+          aria-label={t("Back")}
+          className="flex h-11 w-11 items-center justify-center rounded-full text-muted active:bg-bar"
+        >
+          <ArrowLeft size={22} />
+        </button>
+        <h1 className="flex-1 text-base font-semibold">{label}</h1>
+      </div>
+      <NoteForm
+        key={id}
+        disabled={saving === id}
+        focus={false}
+        note={draft.note}
+        initial={note.fields}
+        onDirty={setNoteDirty}
+        onError={toast}
+        onAppLink={onAppLink ?? ((href) => void openLink(href))}
+        books={bible?.books}
+        onCancel={() => void closeNote(id)}
+        onSave={(input) => run(() => saveDraft(draft, input))}
+        onCopy={(input) => copyNoteMarkdown(requestFor(draft, input))}
+        onDelete={draft.note.guid ? () => run(() => api.deleteNote(draft.note.guid!)) : undefined}
+      />
+    </div>
   );
 }

@@ -1,1 +1,11 @@
-/gen/
+/target
+
+# The Android project is part of the app (its activities and manifest are edited by hand);
+# only what the build regenerates is left out.
+/gen/android/.gradle/
+/gen/android/.kotlin/
+/gen/android/build/
+/gen/android/app/build/
+/gen/android/local.properties
+/gen/android/app/src/main/jniLibs/
+/gen/android/app/src/main/assets/

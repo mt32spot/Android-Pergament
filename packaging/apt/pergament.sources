@@ -1,4 +1,0 @@
-Types: deb
-URIs: https://pergament-project.github.io/pergament/apt/
-Suites: ./
-Signed-By: /etc/apt/keyrings/pergament.gpg

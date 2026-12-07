@@ -21,7 +21,7 @@ export function GoToButton() {
   );
 }
 
-/** The "go to" box: type a reference such as "Heb 10:24" and the reader opens there. Opens with Ctrl+G. */
+/** The "go to" box: type a reference such as "Heb 10:24" and the reader opens there. */
 export function GoTo() {
   const { publications, lang, bibles, view, openTarget, toast } = useApp();
   const [open, setOpen] = useState(false);
@@ -55,16 +55,8 @@ export function GoTo() {
   latest.current = show;
   useEffect(() => {
     const open = () => latest.current();
-    const onKey = (e: KeyboardEvent) => {
-      if ((e.ctrlKey || e.metaKey) && !e.altKey && e.key.toLowerCase() === "g") {
-        e.preventDefault();
-        open();
-      }
-    };
-    window.addEventListener("keydown", onKey);
     window.addEventListener(GO_TO_EVENT, open);
     return () => {
-      window.removeEventListener("keydown", onKey);
       window.removeEventListener(GO_TO_EVENT, open);
     };
   }, []);

@@ -556,8 +556,6 @@ export const api = {
   /** `null` when no catalog is cached yet. */
   checkUpdates: () => invoke<UpdateInfo[] | null>("check_updates"),
   yearText: (lang: string, year: number) => invoke<YearText | null>("year_text", { lang, year }),
-  openDisplay: () => invoke<void>("open_display"),
-  closeDisplay: () => invoke<void>("close_display"),
   openNoteWindow: (width?: number, height?: number) =>
     invoke<void>("open_note_window", { width: width ?? null, height: height ?? null }),
   removePublication: (dir: string) => invoke<void>("remove_publication", { dir }),
