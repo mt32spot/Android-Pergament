@@ -15,7 +15,9 @@ unchanged.
   - `#[cfg_attr(mobile, tauri::mobile_entry_point)]` on `run()`.
   - Desktop-only window APIs (`fullscreen`, `unminimize`) gated with
     `#[cfg(desktop)]`.
-  - `dirs::data_dir()` fallback to `home_dir()` / a safe path on Android.
+  - Data/cache directory: on Android use the app's private
+    `/data/user/0/<package>` (`dirs` has no XDG there and `/data/local/tmp`
+    is not writable), resolved from `/proc/self/cmdline`.
 
 ### Build
 
@@ -45,10 +47,12 @@ and installs on `arm64-v8a` devices (e.g. Samsung Galaxy S23).
 - `tauri android dev` (dev server over LAN) is **not** used: the phone
   cannot reach the PC's dev server through the firewall. The APK ships the
   frontend bundle instead.
-- Data directory on Android uses the app's home dir (Tauri's app_data_dir
-  is not available at `run()` time).
+- Data directory on Android is the app's private `/data/user/0/<package>`.
 - Window-management commands (second display, note window) are no-ops on
   mobile.
+- Verified on a Galaxy S23 (Android 14, arm64-v8a): installs, stays up and
+  renders the reader. The desktop UI is usable but not yet adapted to
+  compact screens.
 
 ## Español
 
@@ -67,7 +71,9 @@ usando el soporte móvil de Tauri 2. El comportamiento en escritorio
   - `#[cfg_attr(mobile, tauri::mobile_entry_point)]` en `run()`.
   - APIs de ventana solo de escritorio (`fullscreen`, `unminimize`) protegidas
     con `#[cfg(desktop)]`.
-  - Respaldo de `dirs::data_dir()` a `home_dir()` / ruta segura en Android.
+  - Directorio de datos/caché: en Android usa el directorio privado de la
+    app `/data/user/0/<paquete>` (`dirs` no tiene XDG ahí y `/data/local/tmp`
+    no es escribible), obtenido de `/proc/self/cmdline`.
 
 ### Compilación
 
@@ -91,7 +97,10 @@ y se instala en dispositivos `arm64-v8a` (p. ej. Samsung Galaxy S23).
 - No se usa `tauri android dev` (servidor de desarrollo por LAN): el
   teléfono no alcanza el servidor de la PC por el firewall. El APK incluye
   el bundle del frontend.
-- En Android el directorio de datos usa el home de la app (no está
-  disponible `app_data_dir()` de Tauri en tiempo de `run()`).
+- El directorio de datos en Android es el privado de la app
+  `/data/user/0/<paquete>`.
 - Los comandos de gestión de ventanas (segunda pantalla, ventana de notas)
   no hacen nada en móvil.
+- Verificado en un Galaxy S23 (Android 14, arm64-v8a): instala, se mantiene
+  abierta y renderiza el lector. La UI de escritorio es usable pero aún no
+  está adaptada a pantallas compactas.

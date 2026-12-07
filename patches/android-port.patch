@@ -1,5 +1,5 @@
 diff --git a/src-tauri/src/lib.rs b/src-tauri/src/lib.rs
-index 1d42749..437e34b 100644
+index 1d42749..d74bacc 100644
 --- a/src-tauri/src/lib.rs
 +++ b/src-tauri/src/lib.rs
 @@ -356,27 +356,34 @@ fn open_display(app: AppHandle) -> ApiResult<()> {
@@ -66,20 +66,40 @@ index 1d42749..437e34b 100644
          existing.show().map_err(|e| e.to_string())?;
          return existing.set_focus().map_err(|e| e.to_string());
      }
-@@ -2017,6 +2027,7 @@ fn open_backups_folder(state: State<'_, AppState>) -> ApiResult<()> {
+@@ -2017,6 +2027,26 @@ fn open_backups_folder(state: State<'_, AppState>) -> ApiResult<()> {
      open::that_detached(&dir).map_err(|e| e.to_string())
  }
  
++/// The data directory on Android. `dirs` has no XDG there, and the app may not
++/// write `/data/local/tmp`, so use the app's own `/data/user/0/<package>`.
++#[cfg(target_os = "android")]
++fn android_root() -> Option<PathBuf> {
++    fn package() -> Option<String> {
++        let cmdline = std::fs::read("/proc/self/cmdline").ok()?;
++        let name = cmdline.split(|b| *b == 0).next()?;
++        let name = std::str::from_utf8(name).ok()?.trim();
++        (!name.is_empty()).then(|| name.to_owned())
++    }
++    let pkg = package().unwrap_or_else(|| "io.github.v3rm1n.pergament".to_owned());
++    let base = PathBuf::from("/data/user/0").join(pkg);
++    base.is_dir().then(|| pergament::library::app_dir(&base))
++}
++#[cfg(not(target_os = "android"))]
++fn android_root() -> Option<PathBuf> {
++    None
++}
++
 +#[cfg_attr(mobile, tauri::mobile_entry_point)]
  pub fn run() {
      // Tauri restarts `$APPIMAGE` when it is set; one inherited from another AppImage is not this app.
      if app_update::stray_appimage() {
-@@ -2026,11 +2037,13 @@ pub fn run() {
+@@ -2026,11 +2056,14 @@ pub fn run() {
      let root = std::env::var_os("PERGAMENT_LIBRARY")
          .map(PathBuf::from)
          .or_else(|| dirs::data_dir().map(|d| pergament::library::app_dir(&d)))
 -        .expect("no data directory (set XDG_DATA_HOME or PERGAMENT_LIBRARY)");
 +        .or_else(|| dirs::home_dir().map(|d| pergament::library::app_dir(&d)))
++        .or_else(android_root)
 +        .unwrap_or_else(|| PathBuf::from("/data/local/tmp/pergament"));
      let cache = std::env::var_os("PERGAMENT_CACHE")
          .map(PathBuf::from)
