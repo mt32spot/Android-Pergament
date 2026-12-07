@@ -46,7 +46,7 @@ export function InterfaceTab() {
         {/* A list rather than buttons, so it keeps its size as languages are added. */}
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
-            <Button variant="outline" aria-label={t("Interface language")} className="min-w-56 justify-between font-normal">
+            <Button variant="outline" aria-label={t("Interface language")} className="w-full justify-between font-normal md:w-auto md:min-w-56">
               {label(uiLangs.find((l) => l.value === uiLang) ?? uiLangs[0])}
               <ChevronDown size={16} className="text-muted" />
             </Button>
