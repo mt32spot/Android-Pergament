@@ -6,15 +6,17 @@ Lector silencioso para publicaciones `.jwpub`, con compilaciones nativas para Li
 
 Pergament es unofficial. Lee primero [Antes de usarlo](#antes-de-usarlo) first.
 
-![Home with today's text, favorites and the Teaching Toolbox](docs/screenshots/01-home-dark.jpg)
+![Home](docs/screenshots/01-home-light.jpg)
 
 Más en [docs/screenshots](docs/screenshots).
 
 ## Screenshots
 
-| Home (dark) | Daily text | Home + What's New |
+| Home | Library | Meetings |
 |---|---|---|
-| ![Home dark](docs/screenshots/01-home-dark.jpg) | ![Daily text](docs/screenshots/02-daily-text-dark.jpg) | ![Home + What's New](docs/screenshots/03-novedades-dark.jpg) |
+| ![Home](docs/screenshots/01-home-light.jpg) | ![Library](docs/screenshots/02-library-light.jpg) | ![Meetings](docs/screenshots/03-meetings-light.jpg) |
+| Personal study | Settings | |
+| ![Personal study](docs/screenshots/04-personal-light.jpg) | ![Settings](docs/screenshots/05-settings-light.jpg) | |
 
 More in [docs/screenshots](docs/screenshots).
 
