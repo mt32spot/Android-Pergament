@@ -1332,3 +1332,53 @@ export function SectionTitle({
     </div>
   );
 }
+
+/** The app's root: the title strip, the rail and the current view. */
+export default function App() {
+  const { view, section } = useApp();
+  return (
+    <div className="flex h-screen flex-col">
+      <TitleStrip />
+      <div className="flex min-h-0 flex-1">
+        <div className="hidden md:block">
+          <Rail />
+        </div>
+        <main className="min-w-0 flex-1 overflow-y-auto">
+          <AppBar title={section} />
+          <div className="mx-auto max-w-[var(--page-max)] p-4">{renderView(view)}</div>
+        </main>
+      </div>
+    </div>
+  );
+}
+
+function renderView(view: View): ReactNode {
+  switch (view.name) {
+    case "home":
+      return <HomeView />;
+    case "bible":
+      return <BibleView />;
+    case "publication":
+    case "chapters":
+      return <PublicationView view={view} />;
+    case "reader":
+      return <ReaderView view={view} />;
+    case "library":
+    case "category":
+      return <LibraryView view={view} />;
+    case "media":
+      return <MediaView view={view} />;
+    case "meetings":
+      return <MeetingsView />;
+    case "personal":
+      return <PersonalView />;
+    case "settings":
+      return <SettingsView />;
+    case "search":
+      return <SearchView />;
+    case "online":
+      return <OnlineView />;
+    default:
+      return null;
+  }
+}
