@@ -1,4 +1,3 @@
-// Typed wrappers around the Tauri commands in src-tauri/src/lib.rs.
 import { invoke } from "@tauri-apps/api/core";
 import type { AutoSettings, SyncStatus } from "@/lib/types";
 
