@@ -1,49 +1,49 @@
-[workspace]
-members = [".", "src-tauri"]
-
 [package]
 name = "pergament"
-version = "1.10.0"
-edition = "2024"
-license = "GPL-3.0-only"
+version = "0.0.0"
+description = "A Tauri App"
+authors = ["you"]
+license = ""
+repository = ""
+default-run = "pergament"
+edition = "2021"
+rust-version = "1.88"
+
+[lib]
+name = "pergament_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
 
 [dependencies]
-aes = "0.9.3"
-ammonia = "4.2.1"
-anyhow = { version = "1.0.104", optional = true }
-cbc = { version = "0.2.1", features = ["alloc"] }
-clap = { version = "4.6.7", features = ["derive", "env"], optional = true }
-dirs = "7.0.0"
-flate2 = "1.1.10"
-gethostname = "1.1.0"
-hex = "0.4.3"
-html-escape = "0.2.12"
-lol_html = "3.0.1"
-md-5 = "0.11.0"
-rusqlite = { version = "0.40.2", features = ["functions"] }
-serde = { version = "1.0.229", features = ["derive"] }
-serde_json = "1.0.151"
-sha1 = "0.11.0"
-sha2 = "0.11.0"
-tempfile = "3.27.0"
-thiserror = "2.0.21"
-ureq = { version = "3.4.2", default-features = false, features = ["rustls", "json"] }
-zip = { version = "9.0.5", default-features = false, features = ["deflate"] }
+pergament-app = { path = "../app" }
+pergament-core = { path = "../core" }
+tauri = { version = "2", features = ["tray-icon", "image-png"] }
+tauri-plugin-dialog = "2"
+tauri-plugin-fs = "2"
+tauri-plugin-http = "2"
+tauri-plugin-shell = "2"
+tauri-plugin-sql = { version = "2", features = ["sqlite"] }
+tauri-plugin-window-state = "2"
 
-# Windows/Android have no system SQLite to link against, so build it in.
-[target.'cfg(any(windows, target_os = "android"))'.dependencies]
-rusqlite = { version = "0.40.2", features = ["bundled", "functions"] }
-ureq = { version = "3.4.2", default-features = false, features = ["platform-verifier"] }
+[target.'cfg(not(any(target_os = "android", target_os = "ios")))'.dependencies]
+tauri-plugin-cli = "2"
+tauri-plugin-global-shortcut = "2"
+tauri-plugin-opener = "2"
+tauri-plugin-updater = "2"
+tauri-plugin-window-state = "2"
 
 [features]
-default = ["cli"]
-# The command line tool; the app leaves it out, so its builds skip clap.
-cli = ["dep:anyhow", "dep:clap"]
+default = ["custom-protocol"]
+custom-protocol = ["tauri/custom-protocol"]
 
-[[bin]]
-name = "pergament"
-path = "src/main.rs"
-required-features = ["cli"]
+[profile.release]
+opt-level = 3
+lto = true
+codegen-units = 1
+panic = "abort"
+strip = true
 
-[dev-dependencies]
-hex = "0.4.3"
+[profile.dev]
+opt-level = 1

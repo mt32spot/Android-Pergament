@@ -1,46 +1,49 @@
 [package]
-name = "pergament-app"
-version = "1.10.0"
-edition = "2024"
-description = "Pergament desktop app (Tauri)"
-license = "GPL-3.0-only"
+name = "pergament"
+version = "0.0.0"
+description = "A Tauri App"
+authors = ["you"]
+license = ""
+repository = ""
+default-run = "pergament"
+edition = "2021"
+rust-version = "1.88"
 
 [lib]
-name = "pergament_app"
-# cdylib/staticlib are what the Android (and iOS) builds link against.
+name = "pergament_lib"
 crate-type = ["staticlib", "cdylib", "rlib"]
-
-[[bin]]
-name = "pergament-app"
-path = "src/main.rs"
 
 [build-dependencies]
 tauri-build = { version = "2", features = [] }
 
 [dependencies]
-base64 = "0.22.1"
-dirs = "7.0.0"
-minisign-verify = "0.3.0"
-notify = "8.2.0"
-open = "5.3.3"
-pergament = { path = "..", default-features = false }
-serde = { version = "1.0.229", features = ["derive"] }
-serde_json = "1.0.151"
-tauri = { version = "2", features = ["protocol-asset"] }
+pergament-app = { path = "../app" }
+pergament-core = { path = "../core" }
+tauri = { version = "2", features = ["tray-icon", "image-png"] }
 tauri-plugin-dialog = "2"
-tempfile = "3.27.0"
-zip = { version = "9.0.5", default-features = false, features = ["deflate"] }
-gst-plugin-tauri = { git = "https://github.com/tauri-apps/tauri-gstreamer-plugin", tag = "gst-plugin-tauri-v0.0.1", optional = true }
+tauri-plugin-fs = "2"
+tauri-plugin-http = "2"
+tauri-plugin-shell = "2"
+tauri-plugin-sql = { version = "2", features = ["sqlite"] }
+tauri-plugin-window-state = "2"
 
-# Android/Windows have no system SQLite to link against.
-[target.'cfg(any(windows, target_os = "android"))'.dependencies]
-rusqlite = { version = "0.40.2", features = ["bundled"] }
-
-[dev-dependencies]
-rusqlite = "0.40.2"
+[target.'cfg(not(any(target_os = "android", target_os = "ios")))'.dependencies]
+tauri-plugin-cli = "2"
+tauri-plugin-global-shortcut = "2"
+tauri-plugin-opener = "2"
+tauri-plugin-updater = "2"
+tauri-plugin-window-state = "2"
 
 [features]
-# Serve the bundled frontend instead of the dev server; `tauri build` turns it on.
+default = ["custom-protocol"]
 custom-protocol = ["tauri/custom-protocol"]
-# Include the GStreamer plugin for asset:// playback on Linux (deb, rpm, AppImage).
-gst-plugin = ["gst-plugin-tauri", "tauri/protocol-asset"]
+
+[profile.release]
+opt-level = 3
+lto = true
+codegen-units = 1
+panic = "abort"
+strip = true
+
+[profile.dev]
+opt-level = 1
