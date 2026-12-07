@@ -23,7 +23,6 @@ import {
 import { useApp } from "@/app";
 import { api } from "@/lib/api";
 import { useImageUrl } from "@/lib/media";
-import type { PlaybackState } from "@/lib/display";
 import { SPEEDS, formatDuration, pickSource, sizeMb, type PlayerItem, type PlayerSource } from "@/lib/player";
 import {
   AUTO_CEILING,
@@ -91,7 +90,7 @@ const startSource = (item: PlayerItem) =>
   loadAutoQuality() ? autoStart(item.sources, windowHeight()) : pickSource(item.sources, loadMediaQuality());
 
 function Player({ items, first }: { items: PlayerItem[]; first: number }) {
-  const { lang, view, closePlayer, display, viewer } = useApp();
+  const { lang, view, closePlayer, viewer } = useApp();
   const [index, setIndex] = useState(first);
   const item = items[index];
   const picture = item.kind === "image";
@@ -120,48 +119,11 @@ function Player({ items, first }: { items: PlayerItem[]; first: number }) {
   const poster = useImageUrl(item.poster);
   const pictureUrl = useImageUrl(picture ? (source?.url ?? null) : null);
 
-  // With a second display open, the recording plays there too and this window
-  // is the remote control: its own sound is off so it is not heard twice. An
-  // image in the large view takes the display over until it is closed.
-  const mirror = display.enabled && !viewer;
   const viewerRef = useRef(viewer);
   viewerRef.current = viewer;
-  const lastSync = useRef(0);
-  const playback = (): PlaybackState => ({
-    time: resume.current > 0 ? resume.current : (media.current?.currentTime ?? 0),
-    paused: media.current?.paused ?? false,
-    rate: speed,
-    volume,
-    muted,
-    captions,
-  });
-  const sendState = () => display.send({ type: "media-state", ...playback() });
   useEffect(() => {
-    if (!mirror || !source) return;
-    if (item.kind === "image") return display.send({ type: "image", src: source.url, caption: item.title });
-    display.send({
-      type: "media",
-      url: source.url,
-      kind: item.kind,
-      poster: item.poster,
-      subtitles: source.subtitles,
-      ...playback(),
-    });
-    // A new display content: when it opens, when the quality changes the file, or for the next item.
-  }, [mirror, source?.url, index]);
-  useEffect(() => {
-    if (mirror) sendState();
-  }, [speed, volume, muted, captions]);
-  useEffect(() => {
-    if (media.current) media.current.muted = mirror || muted;
-  }, [mirror, muted, source?.url, index]);
-  // Closing the player hands the display back to the year text.
-  useEffect(
-    () => () => {
-      if (!viewerRef.current) display.send({ type: "idle" });
-    },
-    [],
-  );
+    if (media.current) media.current.muted = muted;
+  }, [muted, source?.url, index]);
 
   // Going somewhere else in the app shrinks the player to its bar.
   const shownView = useRef(view);
@@ -558,23 +520,16 @@ function Player({ items, first }: { items: PlayerItem[]; first: number }) {
               setTime(e.currentTarget.currentTime);
               if (item.end && e.currentTarget.currentTime >= item.end && !e.currentTarget.paused) finished(e.currentTarget);
               checkBuffer(e.currentTarget);
-              // The display corrects itself when it drifts, so this need not be often.
-              if (mirror && Date.now() - lastSync.current > 2000) {
-                lastSync.current = Date.now();
-                sendState();
-              }
             }}
             onWaiting={(e) => onWaiting(e.currentTarget)}
             onDurationChange={(e) => setDuration(e.currentTarget.duration || 0)}
             onPlay={() => {
               setPaused(false);
-              if (mirror) sendState();
             }}
             onPause={() => {
               setPaused(true);
-              if (mirror) sendState();
             }}
-            onSeeked={() => mirror && sendState()}
+            onSeeked={() => {}}
             onError={onPlayError}
             className={cn("h-full w-full bg-black object-contain", item.kind === "audio" && "opacity-0")}
           >
