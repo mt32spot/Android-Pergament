@@ -490,9 +490,11 @@ async fn media_server_url(state: State<'_, AppState>) -> ApiResult<String> {
     let dir_clone = media_dir.clone();
     std::thread::spawn(move || {
         for stream in listener.incoming() {
-            if let Ok(mut stream) = stream {
-                handle_media_request(&mut stream, &dir_clone);
-            }
+            let Ok(mut stream) = stream else { continue };
+            let dir = dir_clone.clone();
+            // One thread per connection: a preconnected socket that never sends a
+            // request must not block the media requests that follow it.
+            std::thread::spawn(move || handle_media_request(&mut stream, &dir));
         }
     });
     *guard = Some((port, media_dir));
@@ -500,6 +502,8 @@ async fn media_server_url(state: State<'_, AppState>) -> ApiResult<String> {
 }
 
 fn handle_media_request(stream: &mut std::net::TcpStream, media_dir: &Path) {
+    let _ = stream.set_read_timeout(Some(std::time::Duration::from_secs(10)));
+    let _ = stream.set_write_timeout(Some(std::time::Duration::from_secs(30)));
     let cloned = match stream.try_clone() {
         Ok(c) => c,
         Err(_) => return,
@@ -527,10 +531,12 @@ fn handle_media_request(stream: &mut std::net::TcpStream, media_dir: &Path) {
     }
     let method = request_line.split_whitespace().next().unwrap_or("GET").to_uppercase();
     if method == "OPTIONS" {
-        let resp = "HTTP/1.1 204 No Content\r\nAccess-Control-Allow-Origin: *\r\nAccess-Control-Allow-Methods: GET, HEAD, OPTIONS\r\nAccess-Control-Allow-Headers: Range, Content-Type\r\nConnection: close\r\n\r\n";
+        let resp = "HTTP/1.1 204 No Content\r\nAccess-Control-Allow-Origin: *\r\nAccess-Control-Allow-Methods: GET, HEAD, OPTIONS\r\nAccess-Control-Allow-Headers: Range, Content-Type\r\nAccess-Control-Allow-Private-Network: true\r\nAccess-Control-Max-Age: 600\r\nConnection: close\r\n\r\n";
         let _ = stream.write_all(resp.as_bytes());
         return;
     }
+    // HEAD: same headers as GET, but no body (Chromium probes media URLs this way).
+    let head_only = method == "HEAD";
 
     let range_header = headers
         .lines()
@@ -542,11 +548,13 @@ fn handle_media_request(stream: &mut std::net::TcpStream, media_dir: &Path) {
     if !file_path.is_file() {
         let body = b"Not Found";
         let resp = format!(
-            "HTTP/1.1 404 Not Found\r\nContent-Type: text/plain\r\nAccess-Control-Allow-Origin: *\r\nContent-Length: {}\r\nCross-Origin-Resource-Policy: cross-origin\r\nCross-Origin-Opener-Policy: same-origin\r\nConnection: close\r\n\r\n",
+            "HTTP/1.1 404 Not Found\r\nContent-Type: text/plain\r\nAccess-Control-Allow-Origin: *\r\nAccess-Control-Allow-Private-Network: true\r\nContent-Length: {}\r\nCross-Origin-Resource-Policy: cross-origin\r\nCross-Origin-Opener-Policy: same-origin\r\nConnection: close\r\n\r\n",
             body.len()
         );
         let _ = stream.write_all(resp.as_bytes());
-        let _ = stream.write_all(body);
+        if !head_only {
+            let _ = stream.write_all(body);
+        }
         return;
     }
     let data = match std::fs::read(&file_path) {
@@ -554,7 +562,7 @@ fn handle_media_request(stream: &mut std::net::TcpStream, media_dir: &Path) {
         Err(_) => {
             let body = b"IO Error";
             let resp = format!(
-                "HTTP/1.1 500 Internal Server Error\r\nContent-Type: text/plain\r\nAccess-Control-Allow-Origin: *\r\nContent-Length: {}\r\nCross-Origin-Resource-Policy: cross-origin\r\nCross-Origin-Opener-Policy: same-origin\r\nConnection: close\r\n\r\n",
+                "HTTP/1.1 500 Internal Server Error\r\nContent-Type: text/plain\r\nAccess-Control-Allow-Origin: *\r\nAccess-Control-Allow-Private-Network: true\r\nContent-Length: {}\r\nCross-Origin-Resource-Policy: cross-origin\r\nCross-Origin-Opener-Policy: same-origin\r\nConnection: close\r\n\r\n",
                 body.len()
             );
             let _ = stream.write_all(resp.as_bytes());
@@ -569,7 +577,7 @@ fn handle_media_request(stream: &mut std::net::TcpStream, media_dir: &Path) {
         if let Some((start, end)) = parse_range(&range, total) {
             let slice = &data[start as usize..=end as usize];
             let resp = format!(
-                "HTTP/1.1 206 Partial Content\r\nContent-Type: {}\r\nContent-Length: {}\r\nContent-Range: bytes {}-{}/{}\r\nAccept-Ranges: bytes\r\nAccess-Control-Allow-Origin: *\r\nCross-Origin-Resource-Policy: cross-origin\r\nCross-Origin-Opener-Policy: same-origin\r\nConnection: close\r\n\r\n",
+                "HTTP/1.1 206 Partial Content\r\nContent-Type: {}\r\nContent-Length: {}\r\nContent-Range: bytes {}-{}/{}\r\nAccept-Ranges: bytes\r\nAccess-Control-Allow-Origin: *\r\nAccess-Control-Allow-Private-Network: true\r\nCross-Origin-Resource-Policy: cross-origin\r\nCross-Origin-Opener-Policy: same-origin\r\nConnection: close\r\n\r\n",
                 mime,
                 slice.len(),
                 start,
@@ -577,21 +585,25 @@ fn handle_media_request(stream: &mut std::net::TcpStream, media_dir: &Path) {
                 total
             );
             let _ = stream.write_all(resp.as_bytes());
-            let _ = stream.write_all(slice);
+            if !head_only {
+                let _ = stream.write_all(slice);
+            }
         } else {
             let resp = format!(
-                "HTTP/1.1 416 Range Not Satisfiable\r\nContent-Type: text/plain\r\nContent-Range: bytes */{}\r\nAccess-Control-Allow-Origin: *\r\nConnection: close\r\n\r\n",
+                "HTTP/1.1 416 Range Not Satisfiable\r\nContent-Type: text/plain\r\nContent-Range: bytes */{}\r\nAccess-Control-Allow-Origin: *\r\nAccess-Control-Allow-Private-Network: true\r\nConnection: close\r\n\r\n",
                 total
             );
             let _ = stream.write_all(resp.as_bytes());
         }
     } else {
         let resp = format!(
-            "HTTP/1.1 200 OK\r\nContent-Type: {}\r\nContent-Length: {}\r\nAccept-Ranges: bytes\r\nAccess-Control-Allow-Origin: *\r\nCross-Origin-Resource-Policy: cross-origin\r\nCross-Origin-Opener-Policy: same-origin\r\nConnection: close\r\n\r\n",
+            "HTTP/1.1 200 OK\r\nContent-Type: {}\r\nContent-Length: {}\r\nAccept-Ranges: bytes\r\nAccess-Control-Allow-Origin: *\r\nAccess-Control-Allow-Private-Network: true\r\nCross-Origin-Resource-Policy: cross-origin\r\nCross-Origin-Opener-Policy: same-origin\r\nConnection: close\r\n\r\n",
             mime, total
         );
         let _ = stream.write_all(resp.as_bytes());
-        let _ = stream.write_all(&data);
+        if !head_only {
+            let _ = stream.write_all(&data);
+        }
     }
 }
 

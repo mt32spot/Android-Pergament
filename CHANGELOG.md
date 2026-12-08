@@ -13,14 +13,12 @@
 - **Video player:** Added `crossOrigin="anonymous"` and changed from `src` attribute to `<source>` element with explicit `type="video/mp4"`.
 
 ### Known bugs
-- **Offline video playback still fails:** Android WebView blocks playback with "Media load rejected by URL safety check" or "The element has no supported sources". Likely cause: codec incompatibility (H.264 High Profile or HEVC not supported by WebView) or additional WebView security restrictions. Pending: configure native WebView or use native Android player (ExoPlayer).
+- ~~Offline video playback fails~~ — **fixed.** The root cause was the app CSP: `media-src` did not allow the loopback origin, so the WebView refused every `http://127.0.0.1` source and the element reported "no supported sources". It was not a codec problem (the downloaded files are H.264 `avc1` + AAC `mp4a`, which the device plays fine). `media-src`, `img-src` and `connect-src` now allow `http://127.0.0.1:*`, and the loopback server handles one thread per connection (so a preconnected socket cannot stall it), answers `HEAD`, and sends `Access-Control-Allow-Private-Network`.
 - **"Downloaded" tab not selected correctly** via UI automation (possible issue with controlled Radix Tabs state).
 - **Blob URL memory leaks:** Blob URLs are not revoked (pending implementation of revocation).
 
 ### Pending
-- Configure native WebView in `MainActivity.kt` to allow media playback without user gesture.
-- Consider using ExoPlayer as native Android player.
-- Verify codec of downloaded MP4 files (H.264 Baseline/Main Profile recommended).
+- Configure native WebView in `MainActivity.kt` to allow media playback without user gesture (autoplay still needs a tap).
 
 ---
 # Changelog — Pergament para Android
