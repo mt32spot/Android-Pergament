@@ -1,5 +1,6 @@
 import { convertFileSrc } from "@tauri-apps/api/core";
 import { api, type MediaDownload, type MediaRef, type PlaylistItemInfo } from "@/lib/api";
+import { mediaFileUrl } from "@/lib/media";
 import type { PlayerItem } from "@/lib/player";
 import { localItem, sources } from "@/lib/recording";
 
@@ -50,11 +51,12 @@ export async function playerItemOf(item: PlaylistItemInfo, downloads: MediaDownl
   const { source } = item;
   if (source.type === "file") {
     if (!source.available) return null;
+    const url = await mediaFileUrl(source.path);
     return {
       title: item.label,
       kind: item.kind,
       poster: thumbnail,
-      sources: [{ label: "", url: convertFileSrc(source.path), size: null, subtitles: null }],
+      sources: [{ label: "", url, size: null, subtitles: null }],
       ...trims,
     };
   }
@@ -70,7 +72,10 @@ export async function playerItemOf(item: PlaylistItemInfo, downloads: MediaDownl
   };
   const key = mediaKeyOf(ref);
   const copy = downloads.find((d) => d.key === key && d.langCode === ref.lang_code);
-  if (copy) return { ...localItem(copy), title: item.label, poster: copy.image ?? thumbnail, ...trims };
+  if (copy) {
+    const li = await localItem(copy);
+    return { ...li, title: item.label, poster: copy.image ?? thumbnail, ...trims };
+  }
   const files = await api.mediaLinks(ref);
   if (files.length === 0) return null;
   return { title: item.label, kind: ref.kind, poster: files[0].poster ?? thumbnail, sources: sources(files), ...trims };

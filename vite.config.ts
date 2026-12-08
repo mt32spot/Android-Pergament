@@ -12,6 +12,19 @@ export default defineConfig({
   },
   clearScreen: false,
   server: { port: 1420, strictPort: true, watch: { ignored: ["**/src-tauri/**", "**/target/**"] } },
-  build: { outDir: "../dist", emptyOutDir: true, target: "safari16" },
+  build: {
+    outDir: "../dist",
+    emptyOutDir: true,
+    target: "safari16",
+    rollupOptions: {
+      output: {
+        manualChunks(id) {
+          if (id.includes("node_modules/react") || id.includes("node_modules/react-dom")) return "react";
+          if (id.includes("node_modules/@radix-ui")) return "radix";
+          if (id.includes("node_modules/lucide-react")) return "icons";
+        },
+      },
+    },
+  },
   test: { environment: "jsdom", include: ["src/**/*.test.{ts,tsx}"], setupFiles: ["src/test-setup.ts"] },
 });

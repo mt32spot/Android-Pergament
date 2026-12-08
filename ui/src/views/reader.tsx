@@ -29,7 +29,7 @@ import { splitPage, verseKeyFromId } from "@/lib/page";
 import { cn } from "@/lib/utils";
 import { addDays, fromDateNumber, isoDate, longDate } from "@/lib/dates";
 import { ReferencePane, type PaneRef } from "@/components/reference-pane";
-import { usePublication } from "./publication";
+import { usePublication } from "@/use-publication";
 import { t } from "@/lib/i18n";
 import { pushBackInterceptor } from "@/lib/back";
 

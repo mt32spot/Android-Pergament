@@ -1,6 +1,56 @@
 import { useEffect, useState } from "react";
 import { api } from "@/lib/api";
 
+let mediaBase: Promise<string> | null = null;
+
+/** Base URL of the loopback media server, started lazily. */
+export function mediaServerBase(): Promise<string> {
+  if (!mediaBase) mediaBase = api.mediaServerUrl();
+  return mediaBase;
+}
+
+/** HTTP URL for a downloaded media file, served with range support. */
+export function mediaFileUrl(path: string): Promise<string> {
+  return mediaServerBase().then((base) => {
+    const name = path.split(/[\\/]/).pop() ?? "";
+    return `${base}/${encodeURIComponent(name)}`;
+  });
+}
+
+const FILE_TYPES: Record<string, string> = {
+  mp4: "video/mp4",
+  m4v: "video/mp4",
+  webm: "video/webm",
+  ogv: "video/ogg",
+  mov: "video/quicktime",
+  mp3: "audio/mpeg",
+  m4a: "audio/mp4",
+  aac: "audio/aac",
+  ogg: "audio/ogg",
+  oga: "audio/ogg",
+  wav: "audio/wav",
+  flac: "audio/flac",
+  vtt: "text/vtt",
+  srt: "application/x-subrip",
+};
+
+const fileBlobs = new Map<string, Promise<string>>();
+
+/** Blob URL for a file on disk, read through the backend (works offline on Android). */
+export function fileBlobUrl(path: string): Promise<string> {
+  let blob = fileBlobs.get(path);
+  if (!blob) {
+    blob = api.readFileBytes(path).then((bytes) => {
+      const ext = path.split(".").pop()?.toLowerCase() ?? "";
+      const type = FILE_TYPES[ext] ?? "application/octet-stream";
+      return URL.createObjectURL(new Blob([new Uint8Array(bytes)], { type }));
+    });
+    blob.catch(() => fileBlobs.delete(path));
+    fileBlobs.set(path, blob);
+  }
+  return blob;
+}
+
 const TYPES: Record<string, string> = {
   jpg: "image/jpeg",
   jpeg: "image/jpeg",

@@ -559,6 +559,9 @@ export const api = {
     invoke<void>("open_note_window", { width: width ?? null, height: height ?? null }),
   removePublication: (dir: string) => invoke<void>("remove_publication", { dir }),
   importFiles: (paths: string[]) => invoke<ImportResult[]>("import_files", { paths }),
+  takePendingOpenFile: () => invoke<string | null>("take_pending_open_file"),
+  mediaServerUrl: () => invoke<string>("media_server_url"),
+  readFileBytes: (path: string) => invoke<number[]>("read_file_bytes", { path }),
   languages: () => invoke<Language[]>("languages"),
   catalogSearch: (lang: string, query: string) =>
     invoke<CatalogEntry[]>("catalog_search", { lang, query }),

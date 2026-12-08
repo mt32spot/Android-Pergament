@@ -1,0 +1,11 @@
+$ tauri android build -d -t "aarch64"
+        Info Using installed NDK: C:\Users\Miguel Guacare\AppData\Local\Android\Sdk\ndk\27.3.13750724
+        Info Looking up installed tauri packages to check mismatched versions...
+     Running beforeBuildCommand `bun run build`
+$ tsc --noEmit && vite build
+ui/src/components/player-host.tsx(460,13): error TS2322: Type '{ children: "" | Element | null | undefined; key: string; ref: RefObject<HTMLVideoElement | null>; src: string | undefined; type: string; poster: string | undefined; ... 12 more ...; className: string; }' is not assignable to type 'DetailedHTMLProps<VideoHTMLAttributes<HTMLVideoElement>, HTMLVideoElement>'.
+  Property 'type' does not exist on type 'DetailedHTMLProps<VideoHTMLAttributes<HTMLVideoElement>, HTMLVideoElement>'.
+beforeBuildCommand `bun run build` failed with exit code 2
+       Error beforeBuildCommand `bun run build` failed with exit code 2
+error: script "tauri" exited with code 1
+EXIT: 1

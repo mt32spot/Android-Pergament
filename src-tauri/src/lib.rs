@@ -6,6 +6,8 @@ pub mod app_update;
 pub mod auto;
 
 use std::collections::BTreeMap;
+use std::io::{BufRead, BufReader, Write};
+use std::net::TcpListener;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender};
@@ -31,6 +33,8 @@ use tauri::{AppHandle, Emitter, Manager, State, WebviewUrl, WebviewWindowBuilder
 
 use api::{ApiResult, LinkAction, PubCard, PubDetail};
 use auto::{SyncMsg, SyncStatus};
+
+static MEDIA_SERVER: Mutex<Option<(u16, PathBuf)>> = Mutex::new(None);
 
 pub struct AppState {
     library: Mutex<Library>,
@@ -405,6 +409,265 @@ struct ImportResult {
     error: Option<String>,
 }
 
+/// Resolve a picker result (which may be a `content://` URI on Android) into a
+/// local filesystem path that `Library::import` can read. Returns the path to
+/// import from and an optional temporary file handle to keep alive until the
+/// import finishes.
+fn resolve_import_path(
+    app: &AppHandle,
+    input: &str,
+) -> Result<(std::path::PathBuf, Option<tempfile::NamedTempFile>), String> {
+    use tauri_plugin_fs::FsExt;
+    let fp: tauri_plugin_fs::FilePath = input.parse().unwrap();
+    match fp {
+        tauri_plugin_fs::FilePath::Path(p) => Ok((p, None)),
+        tauri_plugin_fs::FilePath::Url(u) => {
+            let mut opts = tauri_plugin_fs::OpenOptions::new();
+            opts.read(true);
+            let mut src = app
+                .fs()
+                .open(tauri_plugin_fs::FilePath::Url(u.clone()), opts)
+                .map_err(|e| e.to_string())?;
+            let name = u
+                .path_segments()
+                .and_then(|s| s.last())
+                .filter(|s| !s.is_empty())
+                .unwrap_or("import.jwpub");
+            let tmp = tempfile::Builder::new()
+                .prefix("pergament-import-")
+                .suffix(&format!("-{}", name))
+                .tempfile()
+                .map_err(|e| e.to_string())?;
+            // Write through to a named file path that import can reopen.
+            let tmp_path = tmp.path().to_path_buf();
+            // Keep tmp alive by returning it; but import needs a path, so copy
+            // bytes to a separate persisted temp file.
+            let mut out = std::fs::File::create(&tmp_path).map_err(|e| e.to_string())?;
+            std::io::copy(&mut src, &mut out).map_err(|e| e.to_string())?;
+            use std::io::Write;
+            out.flush().map_err(|e| e.to_string())?;
+            // We must not delete tmp before import reads it; keep the handle.
+            Ok((tmp_path, Some(tmp)))
+        }
+    }
+}
+
+/// Pick up a file that another app shared into Pergament (written by the
+/// Android activity into `pending_open.txt`). Returns its URI/path, if any,
+/// and removes the marker so it is only handled once.
+#[tauri::command]
+async fn take_pending_open_file(app: AppHandle) -> ApiResult<Option<String>> {
+    let dir = app.path().app_data_dir().map_err(|e| e.to_string())?;
+    let marker = dir.join("pending_open.txt");
+    if !marker.exists() {
+        return Ok(None);
+    }
+    let content = std::fs::read_to_string(&marker).map_err(|e| e.to_string())?;
+    let _ = std::fs::remove_file(&marker);
+    let trimmed = content.trim().to_string();
+    if trimmed.is_empty() {
+        Ok(None)
+    } else {
+        Ok(Some(trimmed))
+    }
+}
+
+/// Start (if needed) a tiny loopback HTTP server that serves the downloaded
+/// media files with proper MIME types and range support, and return its base URL.
+/// The Android WebView refuses to play `blob:`/`asset:` URLs in `<video>`, so
+/// media is served over `http://127.0.0.1` instead.
+#[tauri::command]
+async fn media_server_url(state: State<'_, AppState>) -> ApiResult<String> {
+    let media_dir = state.library.lock().map_err(|e| e.to_string())?.media_dir();
+    let mut guard = MEDIA_SERVER.lock().map_err(|e| e.to_string())?;
+    if let Some((port, dir)) = guard.as_ref() {
+        if *dir == media_dir {
+            return Ok(format!("http://127.0.0.1:{}", port));
+        }
+    }
+    let listener = TcpListener::bind("127.0.0.1:0").map_err(|e| e.to_string())?;
+    let port = listener.local_addr().map_err(|e| e.to_string())?.port();
+    let dir_clone = media_dir.clone();
+    std::thread::spawn(move || {
+        for stream in listener.incoming() {
+            if let Ok(mut stream) = stream {
+                handle_media_request(&mut stream, &dir_clone);
+            }
+        }
+    });
+    *guard = Some((port, media_dir));
+    Ok(format!("http://127.0.0.1:{}", port))
+}
+
+fn handle_media_request(stream: &mut std::net::TcpStream, media_dir: &Path) {
+    let cloned = match stream.try_clone() {
+        Ok(c) => c,
+        Err(_) => return,
+    };
+    let mut reader = BufReader::new(cloned);
+    let mut request_line = String::new();
+    if reader.read_line(&mut request_line).is_err() {
+        return;
+    }
+    let raw_path = request_line.split_whitespace().nth(1).unwrap_or("/");
+    // Strip query string.
+    let raw_path = raw_path.split('?').next().unwrap_or(raw_path);
+    let decoded = url_decode(raw_path.trim_start_matches('/'));
+    // Read headers.
+    let mut headers = String::new();
+    loop {
+        let mut line = String::new();
+        if reader.read_line(&mut line).is_err() {
+            break;
+        }
+        if line == "\r\n" || line == "\n" || line.is_empty() {
+            break;
+        }
+        headers.push_str(&line);
+    }
+    let method = request_line.split_whitespace().next().unwrap_or("GET").to_uppercase();
+    if method == "OPTIONS" {
+        let resp = "HTTP/1.1 204 No Content\r\nAccess-Control-Allow-Origin: *\r\nAccess-Control-Allow-Methods: GET, HEAD, OPTIONS\r\nAccess-Control-Allow-Headers: Range, Content-Type\r\nConnection: close\r\n\r\n";
+        let _ = stream.write_all(resp.as_bytes());
+        return;
+    }
+
+    let range_header = headers
+        .lines()
+        .find(|l| l.to_lowercase().starts_with("range:"))
+        .and_then(|l| l.splitn(2, ':').nth(1))
+        .map(|s| s.trim().to_string());
+
+    let file_path = media_dir.join(&decoded);
+    if !file_path.is_file() {
+        let body = b"Not Found";
+        let resp = format!(
+            "HTTP/1.1 404 Not Found\r\nContent-Type: text/plain\r\nAccess-Control-Allow-Origin: *\r\nContent-Length: {}\r\nCross-Origin-Resource-Policy: cross-origin\r\nCross-Origin-Opener-Policy: same-origin\r\nConnection: close\r\n\r\n",
+            body.len()
+        );
+        let _ = stream.write_all(resp.as_bytes());
+        let _ = stream.write_all(body);
+        return;
+    }
+    let data = match std::fs::read(&file_path) {
+        Ok(d) => d,
+        Err(_) => {
+            let body = b"IO Error";
+            let resp = format!(
+                "HTTP/1.1 500 Internal Server Error\r\nContent-Type: text/plain\r\nAccess-Control-Allow-Origin: *\r\nContent-Length: {}\r\nCross-Origin-Resource-Policy: cross-origin\r\nCross-Origin-Opener-Policy: same-origin\r\nConnection: close\r\n\r\n",
+                body.len()
+            );
+            let _ = stream.write_all(resp.as_bytes());
+            let _ = stream.write_all(body);
+            return;
+        }
+    };
+    let total = data.len() as u64;
+    let mime = mime_for_path(&file_path);
+
+    if let Some(range) = range_header {
+        if let Some((start, end)) = parse_range(&range, total) {
+            let slice = &data[start as usize..=end as usize];
+            let resp = format!(
+                "HTTP/1.1 206 Partial Content\r\nContent-Type: {}\r\nContent-Length: {}\r\nContent-Range: bytes {}-{}/{}\r\nAccept-Ranges: bytes\r\nAccess-Control-Allow-Origin: *\r\nCross-Origin-Resource-Policy: cross-origin\r\nCross-Origin-Opener-Policy: same-origin\r\nConnection: close\r\n\r\n",
+                mime,
+                slice.len(),
+                start,
+                end,
+                total
+            );
+            let _ = stream.write_all(resp.as_bytes());
+            let _ = stream.write_all(slice);
+        } else {
+            let resp = format!(
+                "HTTP/1.1 416 Range Not Satisfiable\r\nContent-Type: text/plain\r\nContent-Range: bytes */{}\r\nAccess-Control-Allow-Origin: *\r\nConnection: close\r\n\r\n",
+                total
+            );
+            let _ = stream.write_all(resp.as_bytes());
+        }
+    } else {
+        let resp = format!(
+            "HTTP/1.1 200 OK\r\nContent-Type: {}\r\nContent-Length: {}\r\nAccept-Ranges: bytes\r\nAccess-Control-Allow-Origin: *\r\nCross-Origin-Resource-Policy: cross-origin\r\nCross-Origin-Opener-Policy: same-origin\r\nConnection: close\r\n\r\n",
+            mime, total
+        );
+        let _ = stream.write_all(resp.as_bytes());
+        let _ = stream.write_all(&data);
+    }
+}
+
+fn parse_range(range: &str, total: u64) -> Option<(u64, u64)> {
+    let r = range.trim();
+    let r = r.strip_prefix("bytes=")?;
+    let mut parts = r.splitn(2, '-');
+    let start_str = parts.next()?.trim();
+    let end_str = parts.next()?.trim();
+    let start: u64 = if start_str.is_empty() {
+        // suffix range: last N bytes
+        let n: u64 = end_str.parse().ok()?;
+        if n >= total { 0 } else { total - n }
+    } else {
+        start_str.parse().ok()?
+    };
+    let end: u64 = if end_str.is_empty() {
+        total.saturating_sub(1)
+    } else {
+        end_str.parse().ok()?
+    };
+    if start > end || start >= total {
+        return None;
+    }
+    let end = end.min(total.saturating_sub(1));
+    Some((start, end))
+}
+
+fn url_decode(s: &str) -> String {
+    let mut out = String::with_capacity(s.len());
+    let bytes = s.as_bytes();
+    let mut i = 0;
+    while i < bytes.len() {
+        if bytes[i] == b'%' && i + 2 < bytes.len() {
+            if let Ok(val) = u8::from_str_radix(&s[i + 1..i + 3], 16) {
+                out.push(val as char);
+                i += 3;
+                continue;
+            }
+        }
+        if bytes[i] == b'+' {
+            out.push(' ');
+        } else {
+            out.push(bytes[i] as char);
+        }
+        i += 1;
+    }
+    out
+}
+
+fn mime_for_path(p: &Path) -> &'static str {
+    match p.extension().and_then(|e| e.to_str()).map(|e| e.to_lowercase()).as_deref() {
+        Some("mp4") | Some("m4v") => "video/mp4",
+        Some("webm") => "video/webm",
+        Some("ogv") => "video/ogg",
+        Some("mov") => "video/quicktime",
+        Some("mp3") => "audio/mpeg",
+        Some("m4a") => "audio/mp4",
+        Some("aac") => "audio/aac",
+        Some("ogg") | Some("oga") => "audio/ogg",
+        Some("wav") => "audio/wav",
+        Some("flac") => "audio/flac",
+        Some("vtt") => "text/vtt",
+        Some("srt") => "application/x-subrip",
+        _ => "application/octet-stream",
+    }
+}
+
+/// Read a file from disk and return its bytes. Used by the frontend to build
+/// blob URLs for downloaded media, which the Android WebView can play (the
+/// asset protocol does not reliably serve video there).
+#[tauri::command]
+async fn read_file_bytes(path: String) -> ApiResult<Vec<u8>> {
+    std::fs::read(&path).map_err(|e| e.to_string())
+}
+
 /// Import files on a worker thread with its own library handle.
 #[tauri::command]
 async fn import_files(app: AppHandle, paths: Vec<String>) -> ApiResult<Vec<ImportResult>> {
@@ -413,24 +676,45 @@ async fn import_files(app: AppHandle, paths: Vec<String>) -> ApiResult<Vec<Impor
         let state = app.state::<AppState>();
         let _job = state.job();
         let mut lib = Library::open(&root).map_err(|e| e.to_string())?;
-        Ok(paths
-            .into_iter()
-            .map(|path| match lib.import(&path) {
+        let mut results = Vec::with_capacity(paths.len());
+        for path in paths {
+            // On Android the picker returns a `content://` URI (or another
+            // URL) instead of a filesystem path. Copy such a resource into a
+            // temporary file first, since `Library::import` needs a path.
+            let (import_path, temp_file) = match resolve_import_path(&app, &path) {
+                Ok(v) => v,
+                Err(e) => {
+                    results.push(ImportResult {
+                        path: path.clone(),
+                        title: None,
+                        error: Some(e),
+                    });
+                    continue;
+                }
+            };
+            let r = match lib.import(&import_path) {
                 Ok(e) => {
                     state.search.request();
                     ImportResult {
-                        path,
+                        path: path.clone(),
                         title: Some(e.title),
                         error: None,
                     }
                 }
                 Err(e) => ImportResult {
-                    path,
+                    path: path.clone(),
                     title: None,
                     error: Some(e.to_string()),
                 },
-            })
-            .collect())
+            };
+            // Drop the temporary copy (if any) now that import finished.
+            drop(temp_file);
+            if import_path != std::path::PathBuf::from(&path) {
+                let _ = std::fs::remove_file(&import_path);
+            }
+            results.push(r);
+        }
+        Ok(results)
     })
     .await
     .map_err(|e| e.to_string())?
@@ -1230,15 +1514,19 @@ async fn restore_backup(app: AppHandle, path: String) -> ApiResult<pergament::us
     tauri::async_runtime::spawn_blocking(move || {
         let state = app.state::<AppState>();
         let _job = state.job();
+        let (resolved, temp) = resolve_import_path(&app, &path).map_err(|e| e.to_string())?;
         let restored = {
             let mut user = state.user()?;
             state
                 .auto
                 .write_safety_backup(&user)
                 .map_err(|e| format!("cannot back up the current data first: {e}"))?;
-            user.restore_backup(std::path::Path::new(&path))
-                .map_err(|e| e.to_string())
+            user.restore_backup(&resolved).map_err(|e| e.to_string())
         };
+        drop(temp);
+        if resolved != std::path::PathBuf::from(&path) {
+            let _ = std::fs::remove_file(&resolved);
+        }
         let restored = edited(&state, restored)?;
         state.auto.send(SyncMsg::WriteNow);
         Ok(restored)
@@ -1253,10 +1541,15 @@ async fn merge_backup(app: AppHandle, path: String) -> ApiResult<pergament::user
     tauri::async_runtime::spawn_blocking(move || {
         let state = app.state::<AppState>();
         let _job = state.job();
+        let (resolved, temp) = resolve_import_path(&app, &path).map_err(|e| e.to_string())?;
         let merged = state
             .user()?
-            .merge_backup(std::path::Path::new(&path))
+            .merge_backup(&resolved)
             .map_err(|e| e.to_string());
+        drop(temp);
+        if resolved != std::path::PathBuf::from(&path) {
+            let _ = std::fs::remove_file(&resolved);
+        }
         edited(&state, merged)
     })
     .await
@@ -2026,6 +2319,7 @@ pub fn run() {
 
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
+        .plugin(tauri_plugin_fs::init())
         .manage(AppState {
             library: Mutex::new(library),
             search,
@@ -2155,6 +2449,9 @@ pub fn run() {
             remove_media,
             remove_publication,
             import_files,
+            take_pending_open_file,
+            media_server_url,
+            read_file_bytes,
             catalog_search,
             catalog_languages,
             favorites,

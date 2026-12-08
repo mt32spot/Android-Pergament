@@ -1,0 +1,91 @@
+$ tauri android build -d -t "aarch64"
+        Info Using installed NDK: C:\Users\Miguel Guacare\AppData\Local\Android\Sdk\ndk\27.3.13750724
+        Info Looking up installed tauri packages to check mismatched versions...
+     Running beforeBuildCommand `bun run build`
+$ tsc --noEmit && vite build
+[36mvite v8.3.2 [32mbuilding client environment for production...[36m[39m
+transforming...
+✓ 2132 modules transformed.
+rendering chunks...
+computing gzip size...
+dist/index.html                                                               0.40 kB │ gzip:   0.27 kB
+dist/assets/inter-vietnamese-400-normal-DMkecbls.woff2                        4.97 kB
+dist/assets/inter-vietnamese-700-normal-DlLaEgI2.woff2                        5.10 kB
+dist/assets/inter-vietnamese-400-italic-Ceaj4WUo.woff2                        5.13 kB
+dist/assets/literata-vietnamese-400-normal-H9pSqQsV.woff2                     5.18 kB
+dist/assets/literata-vietnamese-400-italic-CcRKGM16.woff2                     5.19 kB
+dist/assets/inter-vietnamese-700-italic-BbJv01XC.woff2                        5.30 kB
+dist/assets/literata-vietnamese-700-normal-Cmj-gDIS.woff2                     5.39 kB
+dist/assets/literata-vietnamese-700-italic-xGuE5T3r.woff2                     5.53 kB
+dist/assets/atkinson-hyperlegible-next-latin-ext-400-normal-BalHKn7d.woff2    7.37 kB
+dist/assets/atkinson-hyperlegible-next-latin-ext-700-normal-CBw-mJf_.woff2    7.55 kB
+dist/assets/atkinson-hyperlegible-next-latin-ext-400-italic-ChwMQj-S.woff2    7.87 kB
+dist/assets/atkinson-hyperlegible-next-latin-ext-700-italic-CuOU2dIQ.woff2    8.05 kB
+dist/assets/atkinson-hyperlegible-next-latin-400-normal-FfmJh7DR.woff2       12.09 kB
+dist/assets/atkinson-hyperlegible-next-latin-700-normal-Dpiyiu63.woff2       12.73 kB
+dist/assets/atkinson-hyperlegible-next-latin-400-italic-DZBmTazM.woff2       14.15 kB
+dist/assets/atkinson-hyperlegible-next-latin-700-italic-ByvmSGPy.woff2       14.36 kB
+dist/assets/literata-latin-ext-400-italic-DDtG17VM.woff2                     17.57 kB
+dist/assets/literata-latin-ext-400-normal-D5BsCrMl.woff2                     17.61 kB
+dist/assets/literata-latin-ext-700-normal-Cd5BSFN5.woff2                     19.08 kB
+dist/assets/literata-latin-ext-700-italic-DssNTe6l.woff2                     19.18 kB
+dist/assets/literata-latin-400-normal-CLtNJ872.woff2                         20.42 kB
+dist/assets/literata-latin-400-italic-BxdXY0No.woff2                         21.14 kB
+dist/assets/literata-latin-700-normal-DYBWKELl.woff2                         22.00 kB
+dist/assets/literata-latin-700-italic-Bp5feCsW.woff2                         22.90 kB
+dist/assets/inter-latin-400-normal-C38fXH4l.woff2                            23.66 kB
+dist/assets/inter-latin-700-normal-Yt3aPRUw.woff2                            24.35 kB
+dist/assets/inter-latin-400-italic-D1l0FflY.woff2                            25.04 kB
+dist/assets/inter-latin-700-italic-BsEzapPQ.woff2                            25.86 kB
+dist/assets/inter-latin-ext-400-normal-C1nco2VV.woff2                        35.00 kB
+dist/assets/inter-latin-ext-700-normal-Ca8adRJv.woff2                        36.24 kB
+dist/assets/inter-latin-ext-400-italic-CGFCRmTM.woff2                        37.59 kB
+dist/assets/inter-latin-ext-700-italic-DtYkv-XI.woff2                        39.06 kB
+dist/assets/index-CpzS2Rq8.css                                               64.84 kB │ gzip:  13.01 kB
+dist/assets/index-Be1GlMfS.js                                               935.70 kB │ gzip: 275.37 kB
+
+[33m[plugin builtin:vite-reporter] 
+(!) Some chunks are larger than 500 kB after minification. Consider:
+- Using dynamic import() to code-split the application
+- Use build.rolldownOptions.output.codeSplitting to improve chunking: https://rolldown.rs/reference/OutputOptions.codeSplitting
+- Adjust chunk size limit for this warning via build.chunkSizeWarningLimit.[39m
+[32m✓ built in 1.19s[39m
+[1m[92m   Compiling[0m pergament-app v1.10.0 (C:\Users\Miguel Guacare\Desktop\PERGAMENT\pergament\src-tauri)
+[1m[92m    Finished[0m `dev` profile [unoptimized + debuginfo] target(s) in 16.12s
+        Info symlinking lib "C:\\Users\\Miguel Guacare\\Desktop\\PERGAMENT\\pergament\\target\\aarch64-linux-android\\debug\\libpergament_app.so" in jniLibs dir "C:\\Users\\Miguel Guacare\\Desktop\\PERGAMENT\\pergament\\src-tauri\\gen/android\\app/src/main/jniLibs/arm64-v8a"
+        Info "C:\\Users\\Miguel Guacare\\Desktop\\PERGAMENT\\pergament\\target\\aarch64-linux-android\\debug\\libpergament_app.so" requires shared lib "libandroid.so"
+        Info "C:\\Users\\Miguel Guacare\\Desktop\\PERGAMENT\\pergament\\target\\aarch64-linux-android\\debug\\libpergament_app.so" requires shared lib "libdl.so"
+        Info "C:\\Users\\Miguel Guacare\\Desktop\\PERGAMENT\\pergament\\target\\aarch64-linux-android\\debug\\libpergament_app.so" requires shared lib "liblog.so"
+        Info "C:\\Users\\Miguel Guacare\\Desktop\\PERGAMENT\\pergament\\target\\aarch64-linux-android\\debug\\libpergament_app.so" requires shared lib "libm.so"
+        Info "C:\\Users\\Miguel Guacare\\Desktop\\PERGAMENT\\pergament\\target\\aarch64-linux-android\\debug\\libpergament_app.so" requires shared lib "libc.so"
+        Info symlink at "C:\\Users\\Miguel Guacare\\Desktop\\PERGAMENT\\pergament\\src-tauri\\gen/android\\app/src/main/jniLibs/arm64-v8a\\libpergament_app.so" points to "C:\\Users\\Miguel Guacare\\Desktop\\PERGAMENT\\pergament\\target\\aarch64-linux-android\\debug\\libpergament_app.so"
+        Info connection; remote_addr=127.0.0.1:54272 conn_id=0
+$ tauri android android-studio-script --target "aarch64"
+[1m[32m        Info[0m Using installed NDK: C:\Users\Miguel Guacare\AppData\Local\Android\Sdk\ndk\27.3.13750724
+[1m[92m   Compiling[0m pergament-app v1.10.0 (C:\Users\Miguel Guacare\Desktop\PERGAMENT\pergament\src-tauri)
+[1m[92m    Finished[0m `dev` profile [unoptimized + debuginfo] target(s) in 20.31s
+[1m[32m        Info[0m symlinking lib "C:\\Users\\Miguel Guacare\\Desktop\\PERGAMENT\\pergament\\target\\aarch64-linux-android\\debug\\libpergament_app.so" in jniLibs dir "C:\\Users\\Miguel Guacare\\Desktop\\PERGAMENT\\pergament\\src-tauri\\gen/android\\app/src/main/jniLibs/arm64-v8a"
+[1m[32m        Info[0m "C:\\Users\\Miguel Guacare\\Desktop\\PERGAMENT\\pergament\\target\\aarch64-linux-android\\debug\\libpergament_app.so" requires shared lib "libandroid.so"
+[1m[32m        Info[0m "C:\\Users\\Miguel Guacare\\Desktop\\PERGAMENT\\pergament\\target\\aarch64-linux-android\\debug\\libpergament_app.so" requires shared lib "libdl.so"
+[1m[32m        Info[0m "C:\\Users\\Miguel Guacare\\Desktop\\PERGAMENT\\pergament\\target\\aarch64-linux-android\\debug\\libpergament_app.so" requires shared lib "liblog.so"
+[1m[32m        Info[0m "C:\\Users\\Miguel Guacare\\Desktop\\PERGAMENT\\pergament\\target\\aarch64-linux-android\\debug\\libpergament_app.so" requires shared lib "libm.so"
+[1m[32m        Info[0m "C:\\Users\\Miguel Guacare\\Desktop\\PERGAMENT\\pergament\\target\\aarch64-linux-android\\debug\\libpergament_app.so" requires shared lib "libc.so"
+Configuration cache entry reused.
+$ tauri android android-studio-script --target "aarch64"
+        Info connection; remote_addr=127.0.0.1:54279 conn_id=1
+[1m[32m        Info[0m Using installed NDK: C:\Users\Miguel Guacare\AppData\Local\Android\Sdk\ndk\27.3.13750724
+[1m[92m    Finished[0m `dev` profile [unoptimized + debuginfo] target(s) in 1.31s
+[1m[32m        Info[0m symlinking lib "C:\\Users\\Miguel Guacare\\Desktop\\PERGAMENT\\pergament\\target\\aarch64-linux-android\\debug\\libpergament_app.so" in jniLibs dir "C:\\Users\\Miguel Guacare\\Desktop\\PERGAMENT\\pergament\\src-tauri\\gen/android\\app/src/main/jniLibs/arm64-v8a"
+[1m[32m        Info[0m "C:\\Users\\Miguel Guacare\\Desktop\\PERGAMENT\\pergament\\target\\aarch64-linux-android\\debug\\libpergament_app.so" requires shared lib "libandroid.so"
+[1m[32m        Info[0m "C:\\Users\\Miguel Guacare\\Desktop\\PERGAMENT\\pergament\\target\\aarch64-linux-android\\debug\\libpergament_app.so" requires shared lib "libdl.so"
+[1m[32m        Info[0m "C:\\Users\\Miguel Guacare\\Desktop\\PERGAMENT\\pergament\\target\\aarch64-linux-android\\debug\\libpergament_app.so" requires shared lib "liblog.so"
+[1m[32m        Info[0m "C:\\Users\\Miguel Guacare\\Desktop\\PERGAMENT\\pergament\\target\\aarch64-linux-android\\debug\\libpergament_app.so" requires shared lib "libm.so"
+[1m[32m        Info[0m "C:\\Users\\Miguel Guacare\\Desktop\\PERGAMENT\\pergament\\target\\aarch64-linux-android\\debug\\libpergament_app.so" requires shared lib "libc.so"
+Configuration cache entry reused.
+    Finished 1 APK at:
+        C:\Users\Miguel Guacare\Desktop\PERGAMENT\pergament\src-tauri\gen/android\app/build/outputs/apk/universal/debug/app-universal-debug.apk
+
+    Finished 1 AAB at:
+        C:\Users\Miguel Guacare\Desktop\PERGAMENT\pergament\src-tauri\gen/android\app/build/outputs/bundle/universalDebug/app-universal-debug.aab
+
+EXIT: 0

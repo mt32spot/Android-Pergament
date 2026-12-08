@@ -1,3 +1,28 @@
+## [0.4.2] — 2026-12-08 — Importación, compartir, optimización y video offline
+
+### Añadido
+- **Importación de `.jwpub` y backups `.jwlibrary`:** `resolve_import_path` en `src-tauri/src/lib.rs` copia URIs `content://` a un archivo temporal usando `tauri-plugin-fs`. El mismo fix se aplicó a `restore_backup` y `merge_backup`.
+- **Soporte compartir archivos desde otras apps:** intent filters VIEW/SEND en `AndroidManifest.xml`, `MainActivity.kt` escribe `pending_open.txt`, comando Rust `take_pending_open_file`, consumo en `ui/src/app.tsx` (montaje + focus + polling 2s) y API en `ui/src/lib/api.ts`.
+- **Servidor HTTP loopback para video offline:** Nuevo comando `media_server_url` en `src-tauri/src/lib.rs` que sirve archivos de media con MIME types correctos y soporte de rangos (range requests) sobre `http://127.0.0.1`. Reemplaza el enfoque de blob URLs que era bloqueado por el WebView de Android.
+- **Lazy loading de vistas secundarias** en `ui/src/main.tsx` con `manualChunks` en `vite.config.ts`. Chunk principal reducido de ~914 KB a ~95 KB.
+- **Extracción de `usePublication`** a `ui/src/use-publication.ts` para evitar ineffective dynamic import.
+
+### Cambiado
+- **Alineación con upstream 1.10.1:** bump `cookie` 0.18.2→0.18.3, versiones en Cargo.toml/package.json/tauri.conf.json, copia de AGENTS.md, CLAUDE.md, docs/CONTEXT.md, map/, scripts/.
+- **Reproducción offline de video:** Cambio de `asset://` (no confiable en Android) a URLs HTTP loopback. `localItem` en `ui/src/lib/recording.ts` y `playerItemOf` en `ui/src/lib/playlist.ts` usan `mediaFileUrl` en lugar de `fileBlobUrl`.
+- **Reproductor de video:** Se agregó `crossOrigin="anonymous"` y se cambió de atributo `src` a elemento `<source>` con `type="video/mp4"` explícito.
+
+### Bugs conocidos
+- **Reproducción offline de video aún falla:** El WebView de Android bloquea la reproducción con "Media load rejected by URL safety check" o "The element has no supported sources". Causa probable: incompatibilidad de codec (H.264 High Profile o HEVC no soportados por WebView) o restricciones de seguridad adicionales del WebView. Pendiente: configurar WebView nativo o usar reproductor nativo de Android (ExoPlayer).
+- **Tab "Descargadas" no se selecciona correctamente** via UI automation (posible problema con el estado controlado de Radix Tabs).
+- **Memory leaks de blob URLs:** Las URLs de blob no se revocan (pendiente de implementar revocación).
+
+### Pendientes
+- Configurar WebView nativo en `MainActivity.kt` para permitir reproducción de media sin gesto del usuario.
+- Considerar usar ExoPlayer como reproductor nativo de Android.
+- Verificar codec de los archivos MP4 descargados (H.264 Baseline/Main Profile recomendado).
+
+---
 # Changelog — Pergament para Android
 
 Registro de cambios del port de **Pergament** (lector de publicaciones `.jwpub`, Tauri 2 + Rust) a **Android**.

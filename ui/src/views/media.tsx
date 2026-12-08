@@ -163,7 +163,7 @@ export function DownloadedRecordings({ items, store }: { items: MediaDownload[];
       <h2 className="mb-3 text-sm font-semibold">{t("Recordings")}</h2>
       <div className="grid grid-cols-[repeat(auto-fill,minmax(300px,1fr))] gap-2">
         {items.map((d) => (
-          <DownloadedCard key={d.id} item={d} store={store} onPlay={() => playItem(localItem(d))} />
+                     <DownloadedCard key={d.id} item={d} store={store} onPlay={() => void localItem(d).then(playItem)} />
         ))}
       </div>
     </section>

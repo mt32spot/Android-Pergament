@@ -5,21 +5,29 @@ import { GoTo } from "./components/go-to";
 import { ImageViewer } from "./components/image-viewer";
 import { PlayerHost } from "./components/player-host";
 import { isNoteWindow } from "./lib/note-window";
+import { lazy, Suspense } from "react";
 import { NoteWindowView } from "./views/note-window";
 import { NoteScreen } from "./components/notes";
-import { ChaptersView } from "./views/chapters";
-import { HomeView } from "./views/home";
-import { BibleView } from "./views/bible";
-import { CategoryView, LibraryView } from "./views/library";
-import { MediaCategoryView } from "./views/media";
-import { MeetingsView } from "./views/meetings";
-import { OnlineView } from "./views/online";
-import { PersonalView } from "./views/personal";
-import { PlaylistView } from "./views/playlist";
-import { PublicationView } from "./views/publication";
+// Reader stays eager: opening a link must not wait for a chunk.
 import { ReaderView } from "./views/reader";
-import { SettingsView } from "./views/settings";
-import { SearchView } from "./views/search";
+// Secondary views are lazy-loaded to keep the initial bundle small.
+const ChaptersView = lazy(() => import("./views/chapters").then((m) => ({ default: m.ChaptersView })));
+const HomeView = lazy(() => import("./views/home").then((m) => ({ default: m.HomeView })));
+const BibleView = lazy(() => import("./views/bible").then((m) => ({ default: m.BibleView })));
+const LibraryViewLazy = lazy(() => import("./views/library").then((m) => ({ default: m.LibraryView })));
+const CategoryViewLazy = lazy(() => import("./views/library").then((m) => ({ default: m.CategoryView })));
+const MediaCategoryView = lazy(() => import("./views/media").then((m) => ({ default: m.MediaCategoryView })));
+const MeetingsView = lazy(() => import("./views/meetings").then((m) => ({ default: m.MeetingsView })));
+const OnlineView = lazy(() => import("./views/online").then((m) => ({ default: m.OnlineView })));
+const PersonalView = lazy(() => import("./views/personal").then((m) => ({ default: m.PersonalView })));
+const PlaylistView = lazy(() => import("./views/playlist").then((m) => ({ default: m.PlaylistView })));
+const PublicationView = lazy(() => import("./views/publication").then((m) => ({ default: m.PublicationView })));
+const SettingsView = lazy(() => import("./views/settings").then((m) => ({ default: m.SettingsView })));
+const SearchView = lazy(() => import("./views/search").then((m) => ({ default: m.SearchView })));
+
+// Re-export under the names used below.
+const LibraryView = LibraryViewLazy;
+const CategoryView = CategoryViewLazy;
 import { t } from "./lib/i18n";
 import { cn } from "./lib/utils";
 import { BookOpen, Gem, Home, LibraryBig, Users } from "lucide-react";
@@ -35,7 +43,8 @@ function CurrentView() {
     const el = scroller();
     if (view.scroll && view.name !== "reader" && el) restoreScroll(el, view.scroll);
   }, [view]);
-  switch (view.name) {
+  const node = (() => {
+    switch (view.name) {
     case "home":
       return <HomeView />;
     case "bible":
@@ -64,7 +73,9 @@ function CurrentView() {
       return <PersonalView />;
     case "playlist":
       return <PlaylistView key={view.id} />;
-  }
+    }
+  })();
+  return <Suspense fallback={null}>{node}</Suspense>;
 }
 
 function MobileNav() {

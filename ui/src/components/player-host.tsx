@@ -238,7 +238,12 @@ function Player({ items, first }: { items: PlayerItem[]; first: number }) {
     if (media.current) media.current.volume = v;
   };
   const toggleMute = () => setMuted((m) => !m);
-  const onPlayError = () => setError(t("This system cannot play the recording here. Open it in your browser instead."));
+  const onPlayError = (e?: React.SyntheticEvent<HTMLVideoElement>) => {
+    const video = e?.currentTarget || media.current;
+    const err = video?.error;
+    console.error("VIDEO PLAY ERROR:", err ? `code=${err.code} message=${err.message}` : "unknown");
+    setError(t("This system cannot play the recording here. Open it in your browser instead."));
+  };
   const onPictureError = () => setError(t("This picture cannot be shown."));
   const remote = source?.url.startsWith("https://") ?? false;
   const label = `${remote ? t("Streaming") : t("Playing")} · ${item.title}`;
@@ -456,7 +461,7 @@ function Player({ items, first }: { items: PlayerItem[]; first: number }) {
           <video
             key={`${index}:${source?.url}`}
             ref={media}
-            src={source?.url}
+            crossOrigin="anonymous"
             poster={item.kind === "video" ? poster : undefined}
             autoPlay
             loop={repeat}
@@ -480,6 +485,9 @@ function Player({ items, first }: { items: PlayerItem[]; first: number }) {
             onError={onPlayError}
             className={cn("h-full w-full bg-black object-contain", item.kind === "audio" && "opacity-0")}
           >
+            {source?.url && (
+              <source src={source.url} type={item.kind === "audio" ? "audio/mpeg" : "video/mp4"} />
+            )}
             {source?.subtitles && (
               <track kind="subtitles" src={source.subtitles} srcLang={lang.toLowerCase()} label={t("Subtitles")} />
             )}

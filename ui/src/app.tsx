@@ -402,6 +402,34 @@ export function AppProvider({ children }: { children: ReactNode }) {
     setCatalogVersion((v) => v + 1);
   }, [refreshPublications, toast]);
 
+  // Pick up files shared into the app from another app (Android).
+  const tryPendingOpenFile = useCallback(async () => {
+    try {
+      const pending = await api.takePendingOpenFile();
+      if (pending) {
+        toast(t("Importing {count} file(s)…", { count: 1 }));
+        for (const r of await api.importFiles([pending])) {
+          toast(r.error ? t("Import failed: {error}", { error: r.error }) : t("Imported {title}", { title: r.title ?? "" }));
+        }
+        await refreshPublications();
+        setCatalogVersion((v) => v + 1);
+      }
+    } catch {
+      /* ignore */
+    }
+  }, [refreshPublications, toast]);
+
+  useEffect(() => {
+    void tryPendingOpenFile();
+    const id = window.setInterval(() => void tryPendingOpenFile(), 2000);
+    const onFocus = () => void tryPendingOpenFile();
+    window.addEventListener("focus", onFocus);
+    return () => {
+      window.clearInterval(id);
+      window.removeEventListener("focus", onFocus);
+    };
+  }, [tryPendingOpenFile]);
+
   const langRef = useRef(lang);
   langRef.current = lang;
   const download = useCallback(

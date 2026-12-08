@@ -1,5 +1,5 @@
-import { convertFileSrc } from "@tauri-apps/api/core";
 import { api, type Media, type MediaDownload, type MediaFile, type MediaRef } from "@/lib/api";
+import { mediaFileUrl } from "@/lib/media";
 import type { PlayerItem } from "@/lib/player";
 import { t } from "@/lib/i18n";
 
@@ -14,20 +14,24 @@ export const streamItem = (m: Media): PlayerItem => ({
   sources: sources(m.files),
 });
 
-/** A downloaded file, played from disk through the asset protocol. */
-export const localItem = (d: MediaDownload): PlayerItem => ({
-  title: d.title,
-  kind: d.kind,
-  poster: d.image,
-  sources: [
-    {
-      label: "",
-      url: convertFileSrc(d.path),
-      size: d.size,
-      subtitles: d.subtitlePath ? convertFileSrc(d.subtitlePath) : null,
-    },
-  ],
-});
+/** A downloaded file, played from disk through a blob URL (the asset protocol is unreliable for video on Android). */
+export async function localItem(d: MediaDownload): Promise<PlayerItem> {
+  const url = await mediaFileUrl(d.path);
+  const subtitles = d.subtitlePath ? await mediaFileUrl(d.subtitlePath) : null;
+  return {
+    title: d.title,
+    kind: d.kind,
+    poster: d.image,
+    sources: [
+      {
+        label: "",
+        url,
+        size: d.size,
+        subtitles,
+      },
+    ],
+  };
+}
 
 /** A recording that a publication links to; looks up its files first. */
 export async function linkedItem(media: MediaRef): Promise<PlayerItem> {
