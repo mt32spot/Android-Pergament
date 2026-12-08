@@ -10,7 +10,8 @@ import type { MediaRef } from "@/lib/api";
 import { fieldsOf, sameFields, type NoteDraft, type NoteFields } from "@/lib/notes";
 import { conflictText, mergeToast } from "@/lib/merge";
 import type { PlayerItem } from "@/lib/player";
-import { linkedItem } from "@/lib/recording";
+import { mediaKeyOf } from "@/lib/playlist";
+import { downloadedItem, linkedItem } from "@/lib/recording";
 import {
   askDiscard,
   NOTE_CLOSED,
@@ -844,7 +845,9 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const playRecording = useCallback(
     async (media: MediaRef) => {
       try {
-        playItem(await linkedItem(media));
+        // A downloaded recording plays from disk anywhere in the app, even offline.
+        const copy = await downloadedItem(mediaKeyOf(media), media.lang_code);
+        playItem(copy ?? (await linkedItem(media)));
       } catch (e) {
         toast(String(e instanceof Error ? e.message : e));
       }

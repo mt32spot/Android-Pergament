@@ -33,7 +33,19 @@ export async function localItem(d: MediaDownload): Promise<PlayerItem> {
   };
 }
 
-/** A recording that a publication links to; looks up its files first. */
+/** The downloaded copy of a recording, played from disk; null when it was not downloaded. */
+export async function downloadedItem(key: string, langCode: string, downloads?: MediaDownload[]): Promise<PlayerItem | null> {
+  const list = downloads ?? (await api.mediaDownloads().catch(() => []));
+  const copy = list.find((d) => d.key === key && d.langCode === langCode);
+  return copy ? localItem(copy) : null;
+}
+
+/** A catalog recording: the downloaded copy when there is one, otherwise streamed from jw.org. */
+export async function catalogItem(m: Media, langCode: string, downloads?: MediaDownload[]): Promise<PlayerItem> {
+  return (await downloadedItem(m.key, langCode, downloads)) ?? streamItem(m);
+}
+
+/** A recording that a publication links to; the downloaded copy first, then its files from jw.org. */
 export async function linkedItem(media: MediaRef): Promise<PlayerItem> {
   const files = await api.mediaLinks(media);
   if (files.length === 0) throw new Error(t("This recording is not available."));

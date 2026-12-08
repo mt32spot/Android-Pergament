@@ -38,6 +38,27 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Slider } from "@/components/ui/slider";
 
+/** MIME type from the file extension, so `<source>` declares the right format without forcing CORS. */
+const MEDIA_TYPES: Record<string, string> = {
+  mp4: "video/mp4",
+  m4v: "video/mp4",
+  webm: "video/webm",
+  ogv: "video/ogg",
+  mov: "video/quicktime",
+  mp3: "audio/mpeg",
+  m4a: "audio/mp4",
+  aac: "audio/aac",
+  ogg: "audio/ogg",
+  oga: "audio/ogg",
+  wav: "audio/wav",
+  flac: "audio/flac",
+};
+
+const sourceType = (url: string) => {
+  const ext = url.split("?")[0].split("#")[0].split(".").pop()?.toLowerCase() ?? "";
+  return MEDIA_TYPES[ext];
+};
+
 /** Height of the window in device pixels, which is what a recording can use at most. */
 const windowHeight = () => Math.round(window.innerHeight * (window.devicePixelRatio || 1));
 
@@ -461,7 +482,6 @@ function Player({ items, first }: { items: PlayerItem[]; first: number }) {
           <video
             key={`${index}:${source?.url}`}
             ref={media}
-            crossOrigin="anonymous"
             poster={item.kind === "video" ? poster : undefined}
             autoPlay
             loop={repeat}
@@ -485,9 +505,7 @@ function Player({ items, first }: { items: PlayerItem[]; first: number }) {
             onError={onPlayError}
             className={cn("h-full w-full bg-black object-contain", item.kind === "audio" && "opacity-0")}
           >
-            {source?.url && (
-              <source src={source.url} type={item.kind === "audio" ? "audio/mpeg" : "video/mp4"} />
-            )}
+            {source?.url && <source src={source.url} type={sourceType(source.url)} />}
             {source?.subtitles && (
               <track kind="subtitles" src={source.subtitles} srcLang={lang.toLowerCase()} label={t("Subtitles")} />
             )}

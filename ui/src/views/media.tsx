@@ -11,7 +11,7 @@ import {
   type MediaDownloads,
   type MediaSource,
 } from "@/components/media-card";
-import { localItem, streamItem } from "@/lib/recording";
+import { catalogItem, localItem } from "@/lib/recording";
 import { t } from "@/lib/i18n";
 
 export const VIDEO_ROOT = "VideoOnDemand";
@@ -113,7 +113,7 @@ export function MediaCategoryView({ catKey, title }: { catKey: string; title: st
   const { cat, error, retry } = useCategory(catKey, true);
   const store = useMediaDownloads();
   const from: MediaSource = { category: catKey, detailed: true };
-  const play = (m: Media) => playItem(streamItem(m));
+  const play = (m: Media) => void catalogItem(m, lang, store.list).then(playItem);
 
   const sections = cat?.subcategories.filter((c) => c.media.length > 0) ?? [];
   const nested = cat?.subcategories.filter((c) => c.media.length === 0 && c.container) ?? [];

@@ -10,7 +10,10 @@
 ### Changed
 - **Upstream 1.10.1 alignment:** bump `cookie` 0.18.2→0.18.3, versions in Cargo.toml/package.json/tauri.conf.json, copied AGENTS.md, CLAUDE.md, docs/CONTEXT.md, map/, scripts/.
 - **Offline video playback:** Changed from `asset://` (unreliable on Android) to HTTP loopback URLs. `localItem` in `ui/src/lib/recording.ts` and `playerItemOf` in `ui/src/lib/playlist.ts` use `mediaFileUrl` instead of `fileBlobUrl`.
-- **Video player:** Added `crossOrigin="anonymous"` and changed from `src` attribute to `<source>` element with explicit `type="video/mp4"`.
+- **Video player:** the `src` attribute became a `<source>` element whose `type` is derived from the file extension. `crossOrigin` is deliberately not set: a CORS-mode media request only works when every response answers `Access-Control-Allow-Origin`, which broke streaming and the poster.
+
+### Fixed
+- **Downloaded recordings play offline from anywhere:** the Video/Audio catalog and the recordings linked from publications (reader links) now look up the downloaded copy first (`catalogItem` / `downloadedItem` / `mediaKeyOf`) and play it from the loopback server; only recordings without a download are streamed.
 
 ### Known bugs
 - ~~Offline video playback fails~~ — **fixed.** The root cause was the app CSP: `media-src` did not allow the loopback origin, so the WebView refused every `http://127.0.0.1` source and the element reported "no supported sources". It was not a codec problem (the downloaded files are H.264 `avc1` + AAC `mp4a`, which the device plays fine). `media-src`, `img-src` and `connect-src` now allow `http://127.0.0.1:*`, and the loopback server handles one thread per connection (so a preconnected socket cannot stall it), answers `HEAD`, and sends `Access-Control-Allow-Private-Network`.
