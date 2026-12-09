@@ -1,3 +1,21 @@
+## [0.4.3] — 2026-12-09 — Lector inmersivo, vídeos docid in-app, enlaces externos
+
+### Added
+- **Reproducción in-app de vídeos docid:** los vídeos "Leer la Biblia" (`docid-..._VIDEO`) ahora se reproducen en el reproductor integrado de la app, usando la API `docid=...&track=...` de jw.org.
+- **Lector inmersivo:** se oculta la barra de navegación; se resetea al cambiar de vista.
+- **Menú ⋯ en publicación:** favorito, "Descargar publicaciones citadas" e "Ir a…" pasan al menú ⋯; solo queda el botón de marcadores.
+
+### Changed
+- **Idioma:** movido del encabezado al menú ⋯ (`LanguageMenu variant="menu"`); el menú no se cierra al usar el selector.
+- **Cabecera:** `AppBar` sin `LanguageMenu`.
+
+### Fixed
+- **Enlaces externos en Android:** corregido el error "No such file or directory (os error 2)" usando `tauri-plugin-shell` (`ShellExt::open`).
+- **Búsqueda:** estado "lista" cuando `total==indexed && failed==0`; errores registrados con `dir_name` y marcados `failed`; rebuild reintenta solo las no-listas.
+- **Servidor de medios:** 404 devuelve el nombre pedido; `url_decode` reescrito para UTF-8 (bytes).
+
+---
+
 ## [0.4.2] — 2026-12-08 — Import, sharing, optimization and offline video
 
 ### Added
