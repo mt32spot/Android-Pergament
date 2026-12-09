@@ -1,18 +1,18 @@
-## [0.4.3] — 2026-12-09 — Lector inmersivo, vídeos docid in-app, enlaces externos
+## [0.4.3] — 2026-12-09 — Immersive reader, docid videos in-app, external links
 
 ### Added
-- **Reproducción in-app de vídeos docid:** los vídeos "Leer la Biblia" (`docid-..._VIDEO`) ahora se reproducen en el reproductor integrado de la app, usando la API `docid=...&track=...` de jw.org.
-- **Lector inmersivo:** se oculta la barra de navegación; se resetea al cambiar de vista.
-- **Menú ⋯ en publicación:** favorito, "Descargar publicaciones citadas" e "Ir a…" pasan al menú ⋯; solo queda el botón de marcadores.
+- **In-app playback of docid videos:** "Read the Bible" videos (`docid-..._VIDEO`) now play in the integrated player, using jw.org's `docid=...&track=...` API.
+- **Immersive reader:** navigation bar is hidden; resets when the view changes.
+- **Publication ellipsis menu:** favorite, "Download cited publications" and "Go to…" moved into the ⋯ menu; only the Bookmarks button stays in the bar.
 
 ### Changed
-- **Idioma:** movido del encabezado al menú ⋯ (`LanguageMenu variant="menu"`); el menú no se cierra al usar el selector.
-- **Cabecera:** `AppBar` sin `LanguageMenu`.
+- **Language selector:** moved from the AppBar to the ⋯ menu (`LanguageMenu variant="menu"`); the menu stays open while using it.
+- **AppBar:** no longer renders `LanguageMenu`.
 
 ### Fixed
-- **Enlaces externos en Android:** corregido el error "No such file or directory (os error 2)" usando `tauri-plugin-shell` (`ShellExt::open`).
-- **Búsqueda:** estado "lista" cuando `total==indexed && failed==0`; errores registrados con `dir_name` y marcados `failed`; rebuild reintenta solo las no-listas.
-- **Servidor de medios:** 404 devuelve el nombre pedido; `url_decode` reescrito para UTF-8 (bytes).
+- **External links on Android:** fixed "No such file or directory (os error 2)" by using `tauri-plugin-shell` (`ShellExt::open`).
+- **Search:** "ready" status when `total==indexed && failed==0`; failures logged with `dir_name` and marked `failed`; rebuild retries only non-ready publications.
+- **Media server:** 404 returns the requested name; `url_decode` rewritten for UTF-8 (bytes).
 
 ---
 

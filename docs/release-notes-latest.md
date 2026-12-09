@@ -7,10 +7,10 @@
 
 ## [0.4.3] — 2026-12-09
 
-- Reproducción in-app de vídeos docid ("Leer la Biblia").
-- Lector inmersivo: oculta barra de navegación.
-- Idioma movido del encabezado al menú ⋯.
-- Publicación: solo botón de marcadores; resto al menú ⋯.
-- Búsqueda: estado 'lista' cuando total==indexados && failed==0.
-- Corregido error 'No such file' en enlaces externos (Android).
-- Servidor de medios: 404 devuelve nombre pedido; url_decode UTF-8.
+- In-app playback of docid videos ("Read the Bible").
+- Immersive reader: hides navigation bar.
+- Language selector moved from header to the ellipsis menu.
+- Publication screen: only Bookmarks button; rest in ellipsis menu.
+- Search: "ready" status when total==indexed && failed==0.
+- Fixed "No such file" error on external links (Android).
+- Media server: 404 returns requested name; url_decode UTF-8.
