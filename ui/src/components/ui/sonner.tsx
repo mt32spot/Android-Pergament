@@ -6,6 +6,8 @@ export function Toaster() {
   return (
     <Sonner
       position="bottom-center"
+      // Above the bottom bar, so a toast never covers the navigation.
+      offset={{ bottom: "calc(var(--nav-h) + env(safe-area-inset-bottom) + 0.5rem)" }}
       closeButton
       containerAriaLabel={t("Notifications")}
       toastOptions={{

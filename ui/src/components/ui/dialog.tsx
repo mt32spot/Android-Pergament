@@ -30,14 +30,14 @@ export const DialogContent = React.forwardRef<
         onEscapeKeyDown?.(e);
       }}
       className={cn(
-        "fixed left-1/2 top-1/2 z-50 flex max-h-[85vh] w-[min(90vw,420px)] -translate-x-1/2 -translate-y-1/2 flex-col gap-3 rounded-md border border-line bg-surface p-5 text-fg shadow-md focus-visible:outline-none",
+        "fixed left-1/2 top-1/2 z-50 flex max-h-[calc(100dvh-2rem)] w-[min(94vw,26rem)] -translate-x-1/2 -translate-y-1/2 flex-col gap-3 overflow-hidden rounded-lg border border-line bg-surface p-5 text-fg shadow-lg focus-visible:outline-none",
         className,
       )}
       {...props}
     >
       {children}
       {closeButton && (
-        <DialogPrimitive.Close className="absolute right-3 top-3 rounded-md p-1 text-muted hover:bg-bar hover:text-fg focus-visible:outline-2 focus-visible:outline-accent">
+        <DialogPrimitive.Close className="absolute right-2 top-2 flex size-10 items-center justify-center rounded-md text-muted hover:bg-bar hover:text-fg focus-visible:outline-2 focus-visible:outline-accent">
           <X size={16} />
           <span className="sr-only">Close</span>
         </DialogPrimitive.Close>

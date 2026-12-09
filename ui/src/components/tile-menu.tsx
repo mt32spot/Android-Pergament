@@ -118,7 +118,7 @@ function LanguagePicker({ target, onClose }: { target: PubTarget; onClose: () =>
 
   return (
     <Dialog open onOpenChange={(o) => !o && onClose()}>
-      <DialogContent aria-describedby={undefined} className="max-h-[70vh] w-[min(90vw,320px)] gap-0 overflow-hidden p-0">
+      <DialogContent aria-describedby={undefined} className="max-h-[70dvh] w-[min(94vw,20rem)] gap-0 overflow-hidden p-0">
         <DialogTitle className="sr-only">{t("More Languages")}</DialogTitle>
         {/* Filtered here rather than by cmdk, so a language is found by its name or its code. */}
         <Command shouldFilter={false} label={t("More Languages")}>
@@ -219,7 +219,7 @@ function AddToPlaylistDialog({ target, media, onClose }: { target: MediaTarget; 
 
   return (
     <Dialog open onOpenChange={(o) => !o && onClose()}>
-      <DialogContent aria-describedby={undefined} className="max-h-[70vh] w-[min(90vw,360px)] gap-0 overflow-hidden p-0">
+      <DialogContent aria-describedby={undefined} className="max-h-[70dvh] w-[min(94vw,22.5rem)] gap-0 overflow-hidden p-0">
         <DialogTitle className="px-4 pb-2 pt-4 text-base">{t("Add to Playlist")}</DialogTitle>
         <div className="px-4 pb-2">
           <Button variant="outline" size="sm" className="w-full" onClick={() => setCreating(true)}>

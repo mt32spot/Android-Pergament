@@ -153,7 +153,8 @@ impl Library {
             if crate::search::is_ready(&self.index, &entry)? {
                 continue;
             }
-            if let Err(_error) = crate::search::index_publication(&self.index, self, &entry) {
+            if let Err(error) = crate::search::index_publication(&self.index, self, &entry) {
+                eprintln!("search indexing failed for {}: {error}", entry.dir_name);
                 crate::search::index_error(&self.index, &entry)?;
             }
         }
@@ -504,6 +505,26 @@ impl Library {
         }
         self.find_media(&entry.key, &entry.lang_code)?
             .ok_or_else(|| Error::NotFound(entry.key.clone()))
+    }
+
+    /// Forgets downloads whose file is gone, left behind by a replaced quality or
+    /// an interrupted cleanup, so they are not offered as playable. Returns how many.
+    pub fn prune_media(&self) -> Result<usize> {
+        let mut stmt = self.index.prepare("SELECT id, file_name FROM media")?;
+        let rows: Vec<(i64, String)> = stmt
+            .query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?
+            .collect::<rusqlite::Result<_>>()?;
+        drop(stmt);
+        let mut removed = 0;
+        for (id, name) in rows {
+            if self.media_dir().join(&name).is_file() {
+                continue;
+            }
+            self.index
+                .execute("DELETE FROM media WHERE id = ?1", [id])?;
+            removed += 1;
+        }
+        Ok(removed)
     }
 
     pub fn find_media(&self, key: &str, lang_code: &str) -> Result<Option<MediaEntry>> {

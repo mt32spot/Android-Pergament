@@ -84,7 +84,9 @@ export function ReaderView({
     keepNote,
     openNote,
     setLinkHandler,
+    setImmersive,
   } = useApp();
+  const [chrome, setChrome] = useState(true);
   const copyNote = useCopyNote();
   /** The note being written in the pane; one moving to the note window is gone from here already. */
   const inlineNote = written?.moving ? null : written;
@@ -95,6 +97,7 @@ export function ReaderView({
   const [research, setResearch] = useState<number[]>([]);
   const [selected, setSelected] = useState<string | null>(null);
   const [paneOpen, setPaneOpen] = useState(false);
+  const scrollRef = useRef<HTMLDivElement>(null);
   const articleRef = useRef<HTMLDivElement>(null);
   const bookmarkBlock = useRef<BookmarkAnchor | null>(null);
   /** Answers typed on this page, which win over the loaded ones until they are reloaded. */
@@ -648,17 +651,51 @@ export function ReaderView({
     else if (refs.length > 0) keepNote();
   }, [paneOpen, refs.length, releaseNote, keepNote]);
   // The study sheet takes Android's Back before the app leaves the reader.
+  const showChrome = useCallback(() => {
+    setChrome(true);
+    setImmersive(false);
+  }, [setImmersive]);
   useEffect(() => (paneOpen ? pushBackInterceptor(() => {
     setPaneOpen(false);
     return true;
   }) : undefined), [paneOpen]);
+  // Reading hides the app bars while the text is scrolled down; scrolling back up, the top of the page or the study pane brings them back.
+  useEffect(() => {
+    const el = scrollRef.current;
+    if (!el) return;
+    let last = el.scrollTop;
+    let frame = 0;
+    const onScroll = () => {
+      if (frame) return;
+      frame = requestAnimationFrame(() => {
+        frame = 0;
+        const top = el.scrollTop;
+        const delta = top - last;
+        last = top;
+        if (top <= 24 || delta < -6) showChrome();
+        else if (delta > 6 && top > 48) {
+          setChrome(false);
+          setImmersive(true);
+        }
+      });
+    };
+    el.addEventListener("scroll", onScroll, { passive: true });
+    return () => {
+      el.removeEventListener("scroll", onScroll);
+      if (frame) cancelAnimationFrame(frame);
+      setImmersive(false);
+    };
+  }, [showChrome, setImmersive]);
+  useEffect(() => { showChrome(); }, [target, showChrome]);
+  useEffect(() => { if (paneOpen) showChrome(); }, [paneOpen, showChrome]);
   const subtitle = detail?.card.title ?? "";
   const edge =
     "absolute top-1/2 z-10 flex h-10 w-7 -translate-y-1/2 items-center justify-center rounded-md border border-line bg-surface text-muted hover:bg-bar hover:text-fg";
 
   return (
     <>
-      <AppBar title={dated !== null ? t("Daily Text") : (page?.title ?? "")} subtitle={subtitle}>
+      {chrome && (
+        <AppBar title={dated !== null ? t("Daily Text") : (page?.title ?? "")} subtitle={subtitle}>
         {chapter && <GoToButton />}
         {dated === null && <BookmarksButton dir={target.publication} title={subtitle} current={() => {
           const root = articleRef.current;
@@ -691,8 +728,16 @@ export function ReaderView({
           </BarButton>
         )}
       </AppBar>
+      )}
       <div className="flex min-h-0 flex-1 flex-col">
         <div className="relative min-h-0 min-w-0 flex-1">
+          {!chrome && (
+            <button
+              aria-label={t("Show bars")}
+              onClick={showChrome}
+              className="absolute inset-x-0 top-0 z-20 h-3 bg-transparent"
+            />
+          )}
           {paged && (
             <>
               <button
@@ -711,7 +756,7 @@ export function ReaderView({
               </button>
             </>
           )}
-          <div className="h-full overflow-y-auto bg-surface">
+          <div ref={scrollRef} className="h-full overflow-y-auto bg-surface">
             <div className={cn("mx-auto w-full px-4 py-6", chapter ? "max-w-[46rem]" : "max-w-3xl")}>
               {split && (
                 <div
@@ -739,7 +784,7 @@ export function ReaderView({
         {hasPane && paneOpen && refs.length > 0 && (
           <aside
             aria-label={t("Study pane")}
-            className="study-pane fixed inset-x-0 bottom-0 z-30 flex max-h-[82vh] flex-col overflow-y-auto rounded-t-2xl border-t border-line bg-surface text-[0.95rem] leading-relaxed shadow-2xl"
+            className="study-pane fixed inset-x-0 bottom-0 z-30 flex max-h-[82dvh] flex-col overflow-y-auto overscroll-contain rounded-t-2xl border-t border-line bg-surface text-[0.95rem] leading-relaxed shadow-2xl"
             style={{ paddingBottom: "env(safe-area-inset-bottom)" }}
           >
             <div className="sticky top-0 z-10 flex shrink-0 items-center justify-center bg-surface px-3 pb-1 pt-2">
@@ -766,7 +811,7 @@ export function ReaderView({
             aria-label={t("Study pane")}
             ref={paneRef}
             onClick={onPaneClick}
-            className="study-pane fixed inset-x-0 bottom-0 z-30 flex max-h-[82vh] flex-col overflow-y-auto rounded-t-2xl border-t border-line bg-surface px-4 text-[0.95rem] leading-relaxed shadow-2xl"
+            className="study-pane fixed inset-x-0 bottom-0 z-30 flex max-h-[82dvh] flex-col overflow-y-auto overscroll-contain rounded-t-2xl border-t border-line bg-surface px-4 text-[0.95rem] leading-relaxed shadow-2xl"
             style={{ paddingBottom: "calc(1.5rem + env(safe-area-inset-bottom))" }}
           >
             <div className="sticky top-0 z-10 -mx-4 mb-3 flex shrink-0 items-center justify-center bg-surface/95 px-4 py-2 backdrop-blur">

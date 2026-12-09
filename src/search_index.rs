@@ -123,9 +123,18 @@ fn extract(
             if let Some(block) = state.active.last_mut() {
                 block.text.push_str(text.as_str());
             } else if !text.as_str().trim().is_empty() {
-                match state.stray.last_mut() {
-                    Some(stray) => *stray = true,
-                    None => state.unanchored += 1,
+                // Text outside an anchored block joins the block before it, so it stays searchable.
+                if let Some(block) = state.blocks.last_mut() {
+                    let clean = normalize_text(text.as_str());
+                    if !clean.is_empty() {
+                        block.text.push(' ');
+                        block.text.push_str(&clean);
+                    }
+                } else {
+                    match state.stray.last_mut() {
+                        Some(stray) => *stray = true,
+                        None => state.unanchored += 1,
+                    }
                 }
             }
             Ok(())

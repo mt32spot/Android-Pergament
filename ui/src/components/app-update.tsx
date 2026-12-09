@@ -100,7 +100,7 @@ export function AppUpdate() {
         onOpenChange={(open) => !open && stage.name === "offer" && setUpdate(null)}
       >
         {update && (
-          <DialogContent aria-describedby={undefined} className="flex max-h-[80vh] flex-col gap-4 p-5">
+          <DialogContent aria-describedby={undefined} className="flex max-h-[80dvh] flex-col gap-4 p-5">
             <DialogTitle>{t("Pergament {version} is available", { version: update.version })}</DialogTitle>
             {/* Escaped by renderMarkdown; links stay text so nothing opens inside the app. */}
             <div

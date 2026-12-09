@@ -11,14 +11,14 @@ use std::net::TcpListener;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender};
-use std::sync::{Arc, Mutex, RwLock, RwLockReadGuard};
+use std::sync::{Arc, LazyLock, Mutex, RwLock, RwLockReadGuard};
 use std::time::{Duration, Instant};
 
 use pergament::Library;
 use pergament::catalog::{Catalog, CatalogItem};
 use pergament::folder_sync::SyncState;
 use pergament::languages::Language;
-use pergament::links::{Link, MediaRef};
+use pergament::links::{Link, MediaKind, MediaRef};
 use pergament::mediator;
 use pergament::navigate::{Page, Target};
 use pergament::net::{Client, Expected, HttpConfig};
@@ -35,6 +35,18 @@ use api::{ApiResult, LinkAction, PubCard, PubDetail};
 use auto::{SyncMsg, SyncStatus};
 
 static MEDIA_SERVER: Mutex<Option<(u16, PathBuf)>> = Mutex::new(None);
+
+/// One download at a time per recording: two qualities at once would each delete
+/// the file the other just wrote, leaving a row that points at nothing.
+static MEDIA_DOWNLOADS: LazyLock<Mutex<std::collections::HashMap<String, Arc<Mutex<()>>>>> =
+    LazyLock::new(|| Mutex::new(std::collections::HashMap::new()));
+
+fn media_download_lock(key: &str) -> Arc<Mutex<()>> {
+    let mut map = MEDIA_DOWNLOADS
+        .lock()
+        .unwrap_or_else(|e| e.into_inner());
+    map.entry(key.to_owned()).or_default().clone()
+}
 
 pub struct AppState {
     library: Mutex<Library>,
@@ -321,9 +333,108 @@ async fn download_media(
     .map_err(|e| e.to_string())?
 }
 
+/// `pub-<symbol>_<lang>[_<issue>]_<track>_<KIND>`, the catalog's natural key of a recording.
+fn media_natural_key(media: &MediaRef) -> String {
+    let kind = match media.kind {
+        MediaKind::Video => "VIDEO",
+        MediaKind::Audio => "AUDIO",
+    };
+    if let Some(docid) = media.docid {
+        return format!("docid-{}_{}_{}_{}", docid, media.lang_code, media.track, kind);
+    }
+    let issue = media
+        .issue
+        .as_deref()
+        .map(|i| format!("{i}_"))
+        .unwrap_or_default();
+    format!(
+        "pub-{}_{}_{}{}_{}",
+        media.pub_symbol, media.lang_code, issue, media.track, kind
+    )
+}
+
+/// The recordings a downloaded publication links to, each one once.
+#[tauri::command]
+async fn publication_media(app: AppHandle, dir: String) -> ApiResult<Vec<MediaRef>> {
+    // Off the UI thread: it reads every page of the publication once.
+    tauri::async_runtime::spawn_blocking(move || {
+        let state = app.state::<AppState>();
+        let lib = state.lib()?;
+        api::publication_recordings(&*lib, &dir)
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+/// The rendition picked when none is chosen: the best one up to 720p, else the smallest.
+fn best_rendition(files: &[remote::MediaFile]) -> Option<remote::MediaFile> {
+    let height = |label: &str| {
+        label
+            .trim_end_matches('p')
+            .parse::<u32>()
+            .unwrap_or(0)
+    };
+    let mut sorted = files.to_vec();
+    sorted.sort_by_key(|f| height(&f.label));
+    sorted
+        .iter()
+        .rev()
+        .find(|f| height(&f.label) <= 720)
+        .cloned()
+        .or_else(|| sorted.first().cloned())
+}
+
+/// Download a recording a publication links to (or a playlist item) into the library.
+#[tauri::command]
+async fn download_media_ref(
+    app: AppHandle,
+    media: MediaRef,
+    label: Option<String>,
+) -> ApiResult<api::MediaDownload> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let state = app.state::<AppState>();
+        let _job = state.job();
+        let _gate = state.cache_use()?;
+        let key = media_natural_key(&media);
+        let lock = media_download_lock(&key);
+        let _one_at_a_time = lock.lock().unwrap_or_else(|e| e.into_inner());
+        let client = Client::new(HttpConfig::default());
+        let files = remote::media_links(&client, &media).map_err(|e| e.to_string())?;
+        let chosen = match label {
+            Some(wanted) => files.iter().find(|f| f.label == wanted).cloned(),
+            None => best_rendition(&files),
+        }
+        .ok_or_else(|| "No rendition is available for this recording.".to_owned())?;
+        let item = mediator::Media {
+            key: key.clone(),
+            title: chosen.title.clone(),
+            kind: media.kind,
+            duration: chosen.duration,
+            published: None,
+            image: chosen.poster.clone(),
+            files,
+        };
+        // A separate handle, so rendering is not blocked while the file downloads.
+        let lib = Library::open(&state.root).map_err(|e| e.to_string())?;
+        let entry = remote::download_media(
+            &client,
+            &lib,
+            &media.lang_code,
+            &item,
+            &chosen.label,
+            &mut progress(&app, &format!("media:{key}")),
+        )
+        .map_err(|e| e.to_string())?;
+        Ok(api::media_download(&lib, entry))
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
 #[tauri::command(async)]
 fn media_downloads(state: State<'_, AppState>) -> ApiResult<Vec<api::MediaDownload>> {
     let lib = state.lib()?;
+    let _ = lib.prune_media();
     let list = lib.list_media().map_err(|e| e.to_string())?;
     Ok(list
         .into_iter()
@@ -382,9 +493,12 @@ fn open_note_window(app: AppHandle, width: Option<f64>, height: Option<f64>) -> 
 
 /// Open an http(s) link in the browser. Anything else is refused.
 #[tauri::command]
-fn open_external(url: String) -> ApiResult<()> {
+fn open_external(app: tauri::AppHandle, url: String) -> ApiResult<()> {
     match Link::parse(&url) {
-        Some(Link::External(url)) => open::that_detached(url).map_err(|e| e.to_string()),
+        Some(Link::External(url)) => {
+            use tauri_plugin_shell::ShellExt;
+            app.shell().open(url, None).map_err(|e| e.to_string())
+        }
         _ => Err(format!("refusing to open {url:?}")),
     }
 }
@@ -497,6 +611,7 @@ async fn media_server_url(state: State<'_, AppState>) -> ApiResult<String> {
             std::thread::spawn(move || handle_media_request(&mut stream, &dir));
         }
     });
+    eprintln!("media server: listening on 127.0.0.1:{} dir={}", port, media_dir.display());
     *guard = Some((port, media_dir));
     Ok(format!("http://127.0.0.1:{}", port))
 }
@@ -546,14 +661,16 @@ fn handle_media_request(stream: &mut std::net::TcpStream, media_dir: &Path) {
 
     let file_path = media_dir.join(&decoded);
     if !file_path.is_file() {
-        let body = b"Not Found";
+        eprintln!("media server: not found {} (dir={})", decoded, media_dir.display());
+        let body = format!("Not Found: {}", decoded);
+        let body_bytes = body.as_bytes();
         let resp = format!(
             "HTTP/1.1 404 Not Found\r\nContent-Type: text/plain\r\nAccess-Control-Allow-Origin: *\r\nAccess-Control-Allow-Private-Network: true\r\nContent-Length: {}\r\nCross-Origin-Resource-Policy: cross-origin\r\nCross-Origin-Opener-Policy: same-origin\r\nConnection: close\r\n\r\n",
-            body.len()
+            body_bytes.len()
         );
         let _ = stream.write_all(resp.as_bytes());
         if !head_only {
-            let _ = stream.write_all(body);
+            let _ = stream.write_all(body_bytes);
         }
         return;
     }
@@ -633,25 +750,25 @@ fn parse_range(range: &str, total: u64) -> Option<(u64, u64)> {
 }
 
 fn url_decode(s: &str) -> String {
-    let mut out = String::with_capacity(s.len());
+    let mut out: Vec<u8> = Vec::with_capacity(s.len());
     let bytes = s.as_bytes();
     let mut i = 0;
     while i < bytes.len() {
         if bytes[i] == b'%' && i + 2 < bytes.len() {
-            if let Ok(val) = u8::from_str_radix(&s[i + 1..i + 3], 16) {
-                out.push(val as char);
+            if let Ok(val) = u8::from_str_radix(std::str::from_utf8(&bytes[i + 1..i + 3]).unwrap_or(""), 16) {
+                out.push(val);
                 i += 3;
                 continue;
             }
         }
         if bytes[i] == b'+' {
-            out.push(' ');
+            out.push(b' ');
         } else {
-            out.push(bytes[i] as char);
+            out.push(bytes[i]);
         }
         i += 1;
     }
-    out
+    String::from_utf8(out).unwrap_or_default()
 }
 
 fn mime_for_path(p: &Path) -> &'static str {
@@ -2325,6 +2442,8 @@ pub fn run() {
     let library = Library::open(&root).expect("cannot open library");
     let (search, search_rx) = SearchRebuildQueue::new();
     std::fs::create_dir_all(library.media_dir()).expect("cannot create media directory");
+    // A download whose file vanished is not offered as if it were still here.
+    let _ = library.prune_media();
     let media_dir = library.media_dir();
     let user = UserData::open(root.join(userdata::DB_NAME)).expect("cannot open user data");
     let auto = auto::Auto::load(&root);
@@ -2332,6 +2451,7 @@ pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_fs::init())
+        .plugin(tauri_plugin_shell::init())
         .manage(AppState {
             library: Mutex::new(library),
             search,
@@ -2453,6 +2573,8 @@ pub fn run() {
             running_jobs,
             restart_app,
             media_links,
+            publication_media,
+            download_media_ref,
             year_text,
             open_note_window,
             media_category,

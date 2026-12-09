@@ -82,7 +82,7 @@ export function GoTo() {
       <DialogContent
         aria-describedby={undefined}
         onCloseAutoFocus={(e) => went.current && e.preventDefault()}
-        className="top-[18vh] translate-y-0 p-4"
+        className="top-[18dvh] translate-y-0 p-4"
       >
         <form
           onSubmit={(e) => {

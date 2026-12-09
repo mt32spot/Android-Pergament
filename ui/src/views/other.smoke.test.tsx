@@ -152,8 +152,10 @@ describe("Publication", () => {
 
   it("toggles the favorite star and keeps it in sync with the stored list", async () => {
     renderIn(<PublicationView dir="lff_2" />);
+    fireEvent.click(screen.getByLabelText("More"));
     fireEvent.click(await screen.findByLabelText("Add to favorites"));
     await waitFor(() => expect(favorites).toEqual([{ keySymbol: "lff", mepsLanguage: 2, issueTag: 0 }]));
+    fireEvent.click(screen.getByLabelText("More"));
     fireEvent.click(await screen.findByLabelText("Remove from favorites"));
     await waitFor(() => expect(favorites).toEqual([]));
   });
@@ -161,10 +163,12 @@ describe("Publication", () => {
   it("shows a favorite that was added elsewhere as set", async () => {
     favorites = [{ keySymbol: "lff", mepsLanguage: 2, issueTag: 0 }];
     renderIn(<PublicationView dir="lff_2" />);
+    fireEvent.click(screen.getByLabelText("More"));
     expect(await screen.findByLabelText("Remove from favorites")).toBeTruthy();
     favorites = [];
     const handlers = vi.mocked(listen).mock.calls.filter((c) => c[0] === "user-data-changed").map((c) => c[1]);
     act(() => handlers.forEach((handler) => handler({ event: "user-data-changed", id: 0, payload: null })));
+    fireEvent.click(screen.getByLabelText("More"));
     expect(await screen.findByLabelText("Add to favorites")).toBeTruthy();
   });
 
@@ -1210,10 +1214,10 @@ describe("Links from the note window", () => {
 describe("Coming back to a page", () => {
   it("shows the publication right away", async () => {
     const first = renderIn(<PublicationView dir="lff_2" />);
-    await screen.findByLabelText("Add to favorites");
+    await screen.findByLabelText("More");
     first.unmount();
     renderIn(<PublicationView dir="lff_2" />);
-    expect(screen.getByLabelText("Add to favorites")).toBeTruthy();
+    expect(screen.getByLabelText("More")).toBeTruthy();
   });
 
   it("shows the notes of Personal Study right away", async () => {

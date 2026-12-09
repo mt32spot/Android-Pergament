@@ -14,8 +14,8 @@ import { ReaderView } from "./views/reader";
 const ChaptersView = lazy(() => import("./views/chapters").then((m) => ({ default: m.ChaptersView })));
 const HomeView = lazy(() => import("./views/home").then((m) => ({ default: m.HomeView })));
 const BibleView = lazy(() => import("./views/bible").then((m) => ({ default: m.BibleView })));
-const LibraryViewLazy = lazy(() => import("./views/library").then((m) => ({ default: m.LibraryView })));
-const CategoryViewLazy = lazy(() => import("./views/library").then((m) => ({ default: m.CategoryView })));
+const LibraryView = lazy(() => import("./views/library").then((m) => ({ default: m.LibraryView })));
+const CategoryView = lazy(() => import("./views/library").then((m) => ({ default: m.CategoryView })));
 const MediaCategoryView = lazy(() => import("./views/media").then((m) => ({ default: m.MediaCategoryView })));
 const MeetingsView = lazy(() => import("./views/meetings").then((m) => ({ default: m.MeetingsView })));
 const OnlineView = lazy(() => import("./views/online").then((m) => ({ default: m.OnlineView })));
@@ -25,9 +25,6 @@ const PublicationView = lazy(() => import("./views/publication").then((m) => ({ 
 const SettingsView = lazy(() => import("./views/settings").then((m) => ({ default: m.SettingsView })));
 const SearchView = lazy(() => import("./views/search").then((m) => ({ default: m.SearchView })));
 
-// Re-export under the names used below.
-const LibraryView = LibraryViewLazy;
-const CategoryView = CategoryViewLazy;
 import { t } from "./lib/i18n";
 import { cn } from "./lib/utils";
 import { BookOpen, Gem, Home, LibraryBig, Users } from "lucide-react";
@@ -132,6 +129,7 @@ function MobileNav() {
 }
 
 function Shell() {
+  const { immersive } = useApp();
   return (
     <div className="flex h-full flex-col">
       <a
@@ -152,7 +150,7 @@ function Shell() {
           <GoTo />
         </main>
       </div>
-      <MobileNav />
+      {!immersive && <MobileNav />}
       <NoteScreen />
     </div>
   );

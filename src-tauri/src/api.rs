@@ -868,6 +868,48 @@ pub fn publication_hrefs(library: &Library, dir: &str) -> ApiResult<Vec<String>>
     Ok(hrefs)
 }
 
+/// The recordings a publication links to, once each, in reading order. Reads the
+/// stored documents instead of rendering them, so a large study Bible stays cheap.
+pub fn publication_recordings(library: &Library, dir: &str) -> ApiResult<Vec<MediaRef>> {
+    let (_, publication) = open_entry(library, dir)?;
+    if publication.is_bible() {
+        return Ok(Vec::new());
+    }
+    let mut seen: HashSet<String> = HashSet::new();
+    let mut out: Vec<MediaRef> = Vec::new();
+    for doc in publication.documents().map_err(err)? {
+        if !doc.has_content {
+            continue;
+        }
+        let (_, Some(html)) = publication.document(doc.id).map_err(err)? else {
+            continue;
+        };
+        // Only pages that link a recording are worth looking at.
+        if !html.contains("lank=") {
+            continue;
+        }
+        for href in attr_values(&html, "href") {
+            let href = href.replace("&amp;", "&");
+            let Some(Link::Media(media)) = Link::parse(&href) else {
+                continue;
+            };
+            let key = format!(
+                "{}|{}|{}|{}|{}|{:?}",
+                media.pub_symbol,
+                media.docid.map(|d| d.to_string()).unwrap_or_default(),
+                media.issue.as_deref().unwrap_or(""),
+                media.track,
+                media.lang_code,
+                media.kind
+            );
+            if seen.insert(key) {
+                out.push(media);
+            }
+        }
+    }
+    Ok(out)
+}
+
 /// The publication-wide location used for bookmark slots.
 pub fn publication_location(library: &Library, dir: &str) -> ApiResult<Loc> {
     let (entry, publication) = open_entry(library, dir)?;
@@ -2196,6 +2238,7 @@ mod tests {
             track: 4,
             kind: MediaKind::Video,
             lang_code: lang.into(),
+            docid: None,
         };
         let r = library_ref(&cat, &media(Some("202609"), "x")).unwrap();
         assert_eq!(

@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Check, ChevronDown, Download, Languages } from "lucide-react";
+import { Check, ChevronDown, Download, Globe, Languages } from "lucide-react";
 import { api, type Language } from "@/lib/api";
 import { cn } from "@/lib/utils";
 import { Command, CommandGroup, CommandInput, CommandItem, CommandList } from "@/components/ui/command";
@@ -41,11 +41,13 @@ export function LanguageMenu({
   onChange,
   libraryCodes,
   translations,
+  variant = "bar",
 }: {
   value: string;
   onChange: (code: string) => void;
   libraryCodes: string[];
   translations?: Translations;
+  variant?: "bar" | "menu";
 }) {
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
@@ -155,16 +157,30 @@ export function LanguageMenu({
   return (
     <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger asChild>
-        <button
-          title={t("Language: {name}", { name: current?.vernacular ?? value })}
-          aria-label={t("Language")}
-          className="flex h-8 items-center gap-1.5 rounded-md px-2 text-muted hover:bg-bar hover:text-fg focus-visible:outline-2 focus-visible:outline-accent"
-        >
-          <Languages size={18} strokeWidth={1.6} />
-          <span className="text-[13px] font-medium">{value}</span>
-        </button>
+        {variant === "menu" ? (
+          <button
+            data-language-trigger=""
+            title={t("Language: {name}", { name: current?.vernacular ?? value })}
+            aria-label={t("Language")}
+            className="flex min-h-12 w-full items-center gap-3 px-4 text-left text-sm active:bg-bar"
+          >
+            <Globe size={17} strokeWidth={1.6} />
+            <span className="min-w-0 flex-1 truncate">{t("Language")}: {current?.vernacular ?? value}</span>
+            <ChevronDown size={15} strokeWidth={1.6} />
+          </button>
+        ) : (
+          <button
+            data-language-trigger=""
+            title={t("Language: {name}", { name: current?.vernacular ?? value })}
+            aria-label={t("Language")}
+            className="flex h-8 items-center gap-1.5 rounded-md px-2 text-muted hover:bg-bar hover:text-fg focus-visible:outline-2 focus-visible:outline-accent"
+          >
+            <Languages size={18} strokeWidth={1.6} />
+            <span className="text-[13px] font-medium">{value}</span>
+          </button>
+        )}
       </PopoverTrigger>
-      <PopoverContent align="end" className={listBox}>
+      <PopoverContent data-language-popover="" align="end" className={listBox}>
         {/* Filtered here rather than by cmdk, so a language is found by its code, English name or own name. */}
         <Command shouldFilter={false} label={t("Language")}>
           <CommandInput autoFocus placeholder={t("Search languages")} value={query} onValueChange={setQuery} />

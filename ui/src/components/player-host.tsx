@@ -111,7 +111,9 @@ const startSource = (item: PlayerItem) =>
 function Player({ items, first }: { items: PlayerItem[]; first: number }) {
   const { lang, view, closePlayer, viewer } = useApp();
   const [index, setIndex] = useState(first);
-  const item = items[index];
+  const [override, setOverride] = useState<PlayerItem | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
+  const item = override ?? items[index];
   const picture = item.kind === "image";
   const [full, setFull] = useState(true);
   const [auto, setAuto] = useState(loadAutoQuality);
@@ -187,6 +189,8 @@ function Player({ items, first }: { items: PlayerItem[]; first: number }) {
     blocked.current.clear();
     healthySince.current = null;
     setError(null);
+    setNotice(null);
+    setOverride(null);
     setTime(0);
     setDuration(0);
     setIndex(i);
@@ -263,6 +267,21 @@ function Player({ items, first }: { items: PlayerItem[]; first: number }) {
     const video = e?.currentTarget || media.current;
     const err = video?.error;
     console.error("VIDEO PLAY ERROR:", err ? `code=${err.code} message=${err.message}` : "unknown");
+    const isLocal = !!source?.url && source.url.startsWith("http://127.0.0.1");
+    if (!override && isLocal && item.retry) {
+      const at = media.current?.currentTime ?? 0;
+      item
+        .retry!()
+        .then((next) => {
+          if (at > 0) resume.current = at;
+          setOverride(next);
+          setSource(startSource(next));
+          setError(null);
+          setNotice(t("The downloaded copy could not be read. Streaming it instead."));
+        })
+        .catch(() => setError(t("This system cannot play the recording here. Open it in your browser instead.")));
+      return;
+    }
     setError(t("This system cannot play the recording here. Open it in your browser instead."));
   };
   const onPictureError = () => setError(t("This picture cannot be shown."));
@@ -377,6 +396,11 @@ function Player({ items, first }: { items: PlayerItem[]; first: number }) {
       {error && (
         <p role="alert" className="mt-1 truncate text-[13px] text-fg" title={error}>
           {error}
+        </p>
+      )}
+      {notice && (
+        <p role="status" className="mt-1 truncate text-[13px] text-muted" title={notice}>
+          {notice}
         </p>
       )}
       <div className="mt-1 flex items-center">

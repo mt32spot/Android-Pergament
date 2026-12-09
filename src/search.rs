@@ -160,7 +160,7 @@ pub(crate) fn status(conn: &Connection) -> Result<SearchStatus> {
     )?;
     let state = if indexing {
         CoverageState::Indexing
-    } else if total == indexed && failed == 0 && unanchored == 0 {
+    } else if total == indexed && failed == 0 {
         CoverageState::Ready
     } else {
         CoverageState::Incomplete

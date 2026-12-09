@@ -355,15 +355,25 @@ impl Client {
         });
         let mut done = start;
         progress(done, total);
+        // The file is preallocated, so the filesystem does not grow it block by
+        // block while a large video arrives; the trim below undoes what is left over.
+        if start == 0 {
+            if let Some(t) = total {
+                let _ = file.set_len(t);
+            }
+        }
         let mut reader = resp.into_body().into_reader();
-        let mut buf = vec![0u8; 64 * 1024];
+        let mut buf = vec![0u8; 256 * 1024];
         loop {
             let n = match reader.read(&mut buf) {
                 Ok(0) => break,
                 Ok(n) => n,
                 Err(e) if e.kind() == io::ErrorKind::Interrupted => continue,
                 // Keep what we have; the next attempt resumes from here.
-                Err(e) => return Err(DownloadError::Retry(Error::Http(format!("{e} for {url}")))),
+                Err(e) => {
+                    let _ = file.set_len(done);
+                    return Err(DownloadError::Retry(Error::Http(format!("{e} for {url}"))));
+                }
             };
             done += n as u64;
             if done > limit {
@@ -376,6 +386,10 @@ impl Client {
             file.write_all(&buf[..n])
                 .map_err(|e| DownloadError::Fatal(e.into()))?;
             progress(done, total);
+        }
+        if total.is_some() && total != Some(done) {
+            file.set_len(done)
+                .map_err(|e| DownloadError::Fatal(e.into()))?;
         }
         file.sync_all()
             .map_err(|e| DownloadError::Fatal(e.into()))?;

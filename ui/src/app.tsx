@@ -58,6 +58,7 @@ import { isAndroid } from "@/lib/platform";
 import { nothingSeen, syncNotices } from "@/lib/sync";
 import { resolveUiLang, setUiLang, t, type UiLangSetting } from "@/lib/i18n";
 import { LanguageMenu, type Translations } from "@/components/language-menu";
+import { PublicationMediaDialog, PublicationMediaMenu } from "@/components/publication-media";
 import { useCatalogBibles } from "@/lib/use-catalog-bibles";
 import { bibleChoices, bibleFor, bibleStackFor, pickBible } from "@/lib/bible";
 import { toast as showToast } from "sonner";
@@ -114,6 +115,9 @@ interface AppContextValue {
   setNoteOpen: (where: NoteOpen) => void;
   /** The note fills the app's screen instead of the study pane. */
   noteFull: boolean;
+  /** The reader hides the app bars while the text is scrolled down. */
+  immersive: boolean;
+  setImmersive: (on: boolean) => void;
   importFiles: () => Promise<void>;
   /** Symbol of the Bible last picked per language code. */
   bibles: Record<string, string>;
@@ -226,6 +230,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const [noteOpen, setNoteOpenState] = useState<NoteOpen>(loadNoteOpen);
   // On Android a note "on its own screen" is the app's page taken over by the note, not a second window.
   const [noteFull, setNoteFull] = useState(false);
+  const [immersive, setImmersive] = useState(false);
   const [lang, setLangState] = useState(loadLang);
   const [bibles, setBibles] = useState(loadBibles);
   const [uiLang, setUiLangState] = useState<UiLangSetting>(loadUiLang);
@@ -259,6 +264,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     document.documentElement.style.setProperty("--font-scale", String(fontScale));
   }, [fontScale]);
+  // The bars come back as soon as the user goes somewhere else.
+  useEffect(() => setImmersive(false), [nav]);
   useEffect(() => {
     document.documentElement.dataset.font = readingFont;
   }, [readingFont]);
@@ -846,8 +853,10 @@ export function AppProvider({ children }: { children: ReactNode }) {
     async (media: MediaRef) => {
       try {
         // A downloaded recording plays from disk anywhere in the app, even offline.
-        const copy = await downloadedItem(mediaKeyOf(media), media.lang_code);
-        playItem(copy ?? (await linkedItem(media)));
+        // Re-read the downloads so a missing file is not offered (media_downloads prunes them).
+        const downloads = await api.mediaDownloads().catch(() => []);
+        const copy = await downloadedItem(mediaKeyOf(media), media.lang_code, downloads);
+        playItem(copy ? { ...copy, retry: () => linkedItem(media) } : await linkedItem(media));
       } catch (e) {
         toast(String(e instanceof Error ? e.message : e));
       }
@@ -958,6 +967,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
         setNoteOpenState(where);
       },
       noteFull,
+      immersive,
+      setImmersive,
       importFiles,
       bibles,
       chooseBible: (code, symbol) =>
@@ -1035,6 +1046,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
       readingFont,
       mergeBackups,
       noteOpen,
+      noteFull,
+      immersive,
       importFiles,
       lang,
       bibles,
@@ -1107,29 +1120,36 @@ export function BarButton({
       aria-label={t(label)}
       disabled={disabled}
       onClick={onClick}
-      className="flex size-8 items-center justify-center rounded-md text-muted hover:bg-bar hover:text-fg focus-visible:outline-2 focus-visible:outline-accent disabled:opacity-40"
+      className="flex size-9 items-center justify-center rounded-md text-muted hover:bg-bar hover:text-fg focus-visible:outline-2 focus-visible:outline-accent disabled:opacity-40 [@media(pointer:coarse)]:size-10"
     >
       {children}
     </button>
   );
 }
 
+/** One row of the overflow menu, shared by the menu's own items and the publication's media entry. */
+export const MENU_ITEM = "flex min-h-12 w-full items-center gap-3 px-4 text-left text-sm active:bg-bar";
+
 /** Overflow menu with less frequent actions. */
-function MoreMenu() {
-  const { importFiles, dark, setTheme, push } = useApp();
+function MoreMenu({ menu, lang, setLang, libraryCodes, translations }: { menu?: ReactNode; lang: string; setLang: (code: string) => void; libraryCodes: string[]; translations?: Translations }) {
+  const { importFiles, dark, setTheme, push, view } = useApp();
   const [open, setOpen] = useState(false);
+  const [mediaOpen, setMediaOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (!open) return;
     const close = (e: PointerEvent) => {
-      if (!ref.current?.contains(e.target as Node)) setOpen(false);
+      const target = e.target as Node | null;
+      if (ref.current?.contains(target)) return;
+      if (target instanceof Element && (target.closest("[data-language-popover]") || target.closest("[data-language-trigger]"))) return;
+      setOpen(false);
     };
     document.addEventListener("pointerdown", close);
     return () => document.removeEventListener("pointerdown", close);
   }, [open]);
   const item = (label: string, icon: ReactNode, run: () => void) => (
     <button
-      className="flex min-h-12 w-full items-center gap-3 px-4 text-left text-sm active:bg-bar"
+      className={MENU_ITEM}
       onClick={() => {
         setOpen(false);
         run();
@@ -1145,7 +1165,19 @@ function MoreMenu() {
         <Menu size={20} strokeWidth={1.6} />
       </BarButton>
       {open && (
-        <div className="absolute right-0 top-full z-40 mt-1 w-64 overflow-hidden rounded-xl border border-line bg-surface py-1 shadow-lg">
+        <div className="absolute right-0 top-full z-40 mt-1 max-h-[calc(100dvh-6rem)] w-64 overflow-y-auto rounded-xl border border-line bg-surface py-1 shadow-lg">
+          <div className="border-b border-line pb-1 mb-1">
+            <LanguageMenu variant="menu" value={lang} onChange={(code) => { setLang(code); }} libraryCodes={libraryCodes} translations={translations} />
+          </div>
+          {menu && <div onClick={() => setOpen(false)}>{menu}</div>}
+          {view.name === "publication" && (
+            <PublicationMediaMenu
+              dir={view.dir}
+              itemClass={MENU_ITEM}
+              close={() => setOpen(false)}
+              onOpen={() => setMediaOpen(true)}
+            />
+          )}
           {item("Search library", <Search size={17} />, () => push({ name: "search" }))}
           {item("Search and download", <Globe size={17} />, () => push({ name: "online" }))}
           {item("Import .jwpub…", <FolderInput size={17} />, () => void importFiles())}
@@ -1154,6 +1186,9 @@ function MoreMenu() {
           )}
           {item("Settings", <Settings size={17} />, () => push({ name: "settings" }))}
         </div>
+      )}
+      {mediaOpen && view.name === "publication" && (
+        <PublicationMediaDialog dir={view.dir} onClose={() => setMediaOpen(false)} />
       )}
     </div>
   );
@@ -1198,14 +1233,17 @@ export function AppBar({
   title,
   subtitle,
   children,
+  menu,
 }: {
   title: string;
   subtitle?: string;
   children?: ReactNode;
+  menu?: ReactNode;
 }) {
-  const { lang, setLang, publications, section, canGoBack, back } = useApp();
+  const { publications, section, canGoBack, back } = useApp();
   const libraryCodes = [...new Set(publications.map((p) => p.langCode).filter((c): c is string => !!c))];
   const translations = useBibleTranslations(section === "bible");
+  const { lang, setLang } = useApp();
   return (
     <header
       className="flex min-h-14 shrink-0 items-center gap-1 border-b border-line bg-surface pl-1 pr-2"
@@ -1221,8 +1259,7 @@ export function AppBar({
         {subtitle && <div className="truncate text-[13px] text-muted">{subtitle}</div>}
       </div>
       {children}
-      <LanguageMenu value={lang} onChange={setLang} libraryCodes={libraryCodes} translations={translations} />
-      <MoreMenu />
+      <MoreMenu menu={menu} lang={lang} setLang={setLang} libraryCodes={libraryCodes} translations={translations} />
     </header>
   );
 }

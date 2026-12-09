@@ -5,7 +5,12 @@ let mediaBase: Promise<string> | null = null;
 
 /** Base URL of the loopback media server, started lazily. */
 export function mediaServerBase(): Promise<string> {
-  if (!mediaBase) mediaBase = api.mediaServerUrl();
+  if (!mediaBase) {
+    mediaBase = api.mediaServerUrl().catch((e) => {
+      mediaBase = null;
+      throw e;
+    });
+  }
   return mediaBase;
 }
 

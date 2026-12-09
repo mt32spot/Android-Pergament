@@ -120,6 +120,7 @@ export interface MediaRef {
   track: number;
   kind: "audio" | "video";
   lang_code: string;
+  docid?: number;
 }
 
 /** One playable rendition of a recording (`pergament::remote::MediaFile`). */
@@ -546,6 +547,11 @@ export const api = {
   runningJobs: () => invoke<number>("running_jobs"),
   restartApp: () => invoke<void>("restart_app"),
   mediaLinks: (media: MediaRef) => invoke<MediaFile[]>("media_links", { media }),
+  /** The recordings a downloaded publication links to, each one once. */
+  publicationMedia: (dir: string) => invoke<MediaRef[]>("publication_media", { dir }),
+  /** Download a recording that a publication links to; `label` picks the quality. */
+  downloadMediaRef: (media: MediaRef, label?: string | null) =>
+    invoke<MediaDownload>("download_media_ref", { media, label: label ?? null }),
   mediaCategory: (lang: string, key: string, detailed: boolean) =>
     invoke<MediaCategory>("media_category", { lang, key, detailed }),
   downloadMedia: (lang: string, category: string, detailed: boolean, key: string, label: string) =>

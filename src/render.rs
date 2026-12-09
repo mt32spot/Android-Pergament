@@ -374,6 +374,7 @@ impl<'a> Renderer<'a> {
                 track,
                 kind: MediaKind::Video,
                 lang_code: lang.to_owned(),
+                docid: None,
             }),
             _ => None,
         };

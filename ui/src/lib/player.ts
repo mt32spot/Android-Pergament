@@ -17,6 +17,8 @@ export interface PlayerItem {
   /** Where playback starts and stops, in seconds. */
   start?: number;
   end?: number;
+  /** Try again from the network if this (local) copy fails to load. */
+  retry?: () => Promise<PlayerItem>;
 }
 
 export const SPEEDS = [0.5, 0.75, 1, 1.25, 1.5, 2];

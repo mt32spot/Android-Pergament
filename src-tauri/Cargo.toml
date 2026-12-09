@@ -27,6 +27,7 @@ pergament = { path = "..", default-features = false }
 serde = { version = "1.0.229", features = ["derive"] }
 serde_json = "1.0.151"
 tauri = { version = "2", features = ["protocol-asset"] }
+tauri-plugin-shell = "2"
 tauri-plugin-dialog = "2"
 tauri-plugin-fs = "2"
 tempfile = "3.27.0"

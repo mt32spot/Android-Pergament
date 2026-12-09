@@ -153,16 +153,30 @@ pub struct MediaFile {
 
 /// pub-media URL for the MP4 or MP3 files of one track.
 pub fn media_url(media: &MediaRef) -> Result<String> {
+    let format = match media.kind {
+        MediaKind::Video => "MP4",
+        MediaKind::Audio => "MP3",
+    };
+    if let Some(docid) = media.docid {
+        if !valid_token(&media.lang_code) {
+            return Err(Error::NotFound(format!(
+                "invalid recording: {:?} {:?}",
+                docid, media.lang_code
+            )));
+        }
+        let url = format!(
+            "{PUB_MEDIA_URL}?output=json&fileformat={format}&docid={docid}&track={}&langwritten={}",
+            media.track,
+            encode_query(&media.lang_code)
+        );
+        return Ok(url);
+    }
     if !valid_token(&media.pub_symbol) || !valid_token(&media.lang_code) {
         return Err(Error::NotFound(format!(
             "invalid recording: {:?} {:?}",
             media.pub_symbol, media.lang_code
         )));
     }
-    let format = match media.kind {
-        MediaKind::Video => "MP4",
-        MediaKind::Audio => "MP3",
-    };
     let mut url = format!(
         "{PUB_MEDIA_URL}?output=json&pub={}&fileformat={format}&alllangs=0&langwritten={}&track={}",
         encode_query(&media.pub_symbol),
@@ -180,9 +194,13 @@ pub fn media_url(media: &MediaRef) -> Result<String> {
 pub fn media_links(client: &Client, media: &MediaRef) -> Result<Vec<MediaFile>> {
     let resp: MediaResponse = client.get_json(&media_url(media)?).map_err(|e| match e {
         Error::Http(msg) if msg.contains("HTTP 400") || msg.contains("HTTP 404") => {
+            let symbol = media
+                .docid
+                .map(|d| format!("docid-{d}"))
+                .unwrap_or_else(|| media.pub_symbol.clone());
             Error::NotFound(format!(
                 "{} track {} is not available in {}",
-                media.pub_symbol, media.track, media.lang_code
+                symbol, media.track, media.lang_code
             ))
         }
         e => e,
@@ -499,6 +517,7 @@ mod tests {
             track: 3,
             kind,
             lang_code: "X".into(),
+            docid: None,
         }
     }
 

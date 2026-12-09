@@ -91,7 +91,7 @@ function Items({
 }) {
   if (media.length > 0 && media.every((m) => m.kind === "audio")) {
     return (
-      <div className="grid grid-cols-[repeat(auto-fill,minmax(280px,1fr))] gap-2">
+      <div className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,280px),1fr))] gap-2">
         {media.map((m) => (
           <MediaRow key={m.key} media={m} from={from} store={store} onPlay={() => play(m)} />
         ))}
@@ -156,14 +156,19 @@ export function MediaCategoryView({ catKey, title }: { catKey: string; title: st
 
 /** Recordings saved in the library, for the Downloaded tab. */
 export function DownloadedRecordings({ items, store }: { items: MediaDownload[]; store: MediaDownloads }) {
-  const { playItem } = useApp();
+  const { playItem, toast } = useApp();
   if (items.length === 0) return null;
   return (
     <section className="mb-10">
       <h2 className="mb-3 text-sm font-semibold">{t("Recordings")}</h2>
-      <div className="grid grid-cols-[repeat(auto-fill,minmax(300px,1fr))] gap-2">
+      <div className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,300px),1fr))] gap-2">
         {items.map((d) => (
-                     <DownloadedCard key={d.id} item={d} store={store} onPlay={() => void localItem(d).then(playItem)} />
+                     <DownloadedCard key={d.id} item={d} store={store} onPlay={() => void (async () => {
+                       const fresh = await api.mediaDownloads().catch(() => []);
+                       const copy = fresh.find((x) => x.id === d.id);
+                       if (!copy) { toast(t("This recording is not available.")); return; }
+                       playItem(await localItem(copy));
+                     })()} />
         ))}
       </div>
     </section>

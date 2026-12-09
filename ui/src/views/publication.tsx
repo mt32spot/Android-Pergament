@@ -2,14 +2,14 @@ import { useEffect, useRef, useState } from "react";
 import { ask } from "@tauri-apps/plugin-dialog";
 import { usePublication } from "../use-publication";
 export { usePublication };
-import { DownloadCloud, FileText, Star } from "lucide-react";
-import { AppBar, BarButton, useApp } from "@/app";
+import { DownloadCloud, FileText, LocateFixed, Star } from "lucide-react";
+import { AppBar, MENU_ITEM, useApp } from "@/app";
 import { api, documentTarget, samePublication, type LanguageEntry, type PubCard, type TocNode } from "@/lib/api";
 import { cardTarget } from "@/components/tile-menu";
 import { booksTabIndex, hasBooks, shortBookName } from "@/lib/bible";
 import { t } from "@/lib/i18n";
 import { confirmText, failedText, importedText } from "@/lib/references";
-import { GoToButton } from "@/components/go-to";
+import { GO_TO_EVENT } from "@/components/go-to";
 import { BookmarksButton } from "@/components/bookmarks";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 
@@ -55,7 +55,7 @@ function DocList({ dir, nodes }: { dir: string; nodes: TocNode[] }) {
   return (
     <div className="space-y-8">
       {docs.length > 0 && (
-        <div className="grid grid-cols-[repeat(auto-fill,minmax(300px,1fr))] gap-2">
+        <div className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,300px),1fr))] gap-2">
           {docs.map((d, i) => (
             <button
               key={`${d.document_id}-${i}`}
@@ -78,20 +78,25 @@ function DocList({ dir, nodes }: { dir: string; nodes: TocNode[] }) {
   );
 }
 
-/** Star in the top bar that adds the publication to the Home favorites. */
-function FavoriteButton({ card }: { card: PubCard }) {
+/** Menu row that adds or removes the publication from the Home favorites. */
+function FavoriteItem({ card }: { card: PubCard }) {
   const { favorites, setFavorite, lang } = useApp();
   const key = cardTarget(card, lang);
   const on = favorites.some((k) => samePublication(k, key));
   return (
-    <BarButton label={on ? "Remove from favorites" : "Add to favorites"} onClick={() => void setFavorite(key, !on)}>
-      <Star size={18} strokeWidth={1.6} className={on ? "fill-accent text-accent" : undefined} />
-    </BarButton>
+    <button
+      className={MENU_ITEM}
+      aria-label={on ? "Remove from favorites" : "Add to favorites"}
+      onClick={() => void setFavorite(key, !on)}
+    >
+      <Star size={17} strokeWidth={1.6} className={on ? "fill-accent text-accent" : undefined} />
+      {t(on ? "Remove from favorites" : "Add to favorites")}
+    </button>
   );
 }
 
 /** Downloads the publications this one links to, after showing what that costs. */
-function ReferencesButton({ dir, lang }: { dir: string; lang: string }) {
+function ReferencesItem({ dir, lang }: { dir: string; lang: string }) {
   const { download, toast, catalogVersion } = useApp();
   // `undefined` while scanning, `null` without a catalog.
   const [missing, setMissing] = useState<LanguageEntry[] | null | undefined>(undefined);
@@ -133,15 +138,15 @@ function ReferencesButton({ dir, lang }: { dir: string; lang: string }) {
     }
   };
   return (
-    <BarButton label="Download referenced publications (needs network)" onClick={() => void run()} disabled={busy}>
-      <DownloadCloud size={18} strokeWidth={1.6} />
-    </BarButton>
+    <button className={MENU_ITEM} onClick={() => void run()} disabled={busy}>
+      <DownloadCloud size={17} strokeWidth={1.6} />
+      {t("Download referenced publications (needs network)")}
+    </button>
   );
 }
 
 export function PublicationView({ dir, tab }: { dir: string; tab?: number }) {
-  const { replace } = useApp();
-  const { lang, languageName } = useApp();
+  const { replace, lang } = useApp();
   const detail = usePublication(dir);
   if (!detail) return <AppBar title="" />;
   const title = detail.card.shortTitle ?? detail.card.title;
@@ -150,13 +155,22 @@ export function PublicationView({ dir, tab }: { dir: string; tab?: number }) {
 
   // A single root (e.g. a magazine issue) has no tabs; list its documents.
   if (toc.length <= 1) {
+    const menu = (
+      <>
+        <FavoriteItem card={detail.card} />
+        <ReferencesItem dir={dir} lang={publicationLang} />
+        {detail.card.isBible && (
+          <button className={MENU_ITEM} onClick={() => window.dispatchEvent(new Event(GO_TO_EVENT))}>
+            <LocateFixed size={17} strokeWidth={1.6} />
+            {t("Go to…")}
+          </button>
+        )}
+      </>
+    );
     return (
       <>
-        <AppBar title={title} subtitle={languageName(publicationLang)}>
-          {detail.card.isBible && <GoToButton />}
+        <AppBar title={title} menu={menu}>
           <BookmarksButton dir={dir} title={title} />
-          <ReferencesButton dir={dir} lang={publicationLang} />
-          <FavoriteButton card={detail.card} />
         </AppBar>
         <div className="page flex-1 overflow-y-auto">
           <DocList dir={dir} nodes={toc[0]?.children ?? []} />
@@ -166,13 +180,22 @@ export function PublicationView({ dir, tab }: { dir: string; tab?: number }) {
   }
 
   const active = String(tab ?? booksTabIndex(toc));
+  const menu = (
+    <>
+      <FavoriteItem card={detail.card} />
+      <ReferencesItem dir={dir} lang={publicationLang} />
+      {detail.card.isBible && (
+        <button className={MENU_ITEM} onClick={() => window.dispatchEvent(new Event(GO_TO_EVENT))}>
+          <LocateFixed size={17} strokeWidth={1.6} />
+          {t("Go to…")}
+        </button>
+      )}
+    </>
+  );
   return (
     <>
-      <AppBar title={title} subtitle={languageName(publicationLang)}>
-        {detail.card.isBible && <GoToButton />}
+      <AppBar title={title} menu={menu}>
         <BookmarksButton dir={dir} title={title} />
-        <ReferencesButton dir={dir} lang={publicationLang} />
-        <FavoriteButton card={detail.card} />
       </AppBar>
       <Tabs
         value={active}

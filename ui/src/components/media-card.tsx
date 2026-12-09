@@ -2,7 +2,8 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { listen } from "@tauri-apps/api/event";
 import { Check, CloudDownload, Music, Play, Trash2 } from "lucide-react";
 import { useApp } from "@/app";
-import { api, type Media, type MediaDownload, type Progress } from "@/lib/api";
+import { api, type Media, type MediaDownload, type MediaRef, type Progress } from "@/lib/api";
+import { mediaKeyOf } from "@/lib/playlist";
 import { formatDuration, sizeMb } from "@/lib/player";
 import { cn } from "@/lib/utils";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
@@ -82,6 +83,28 @@ export function useMediaDownloads(language?: string) {
     [effectiveLang, toast],
   );
 
+  /** Downloads a recording given only its reference, as the ones a publication links to. */
+  const downloadRef = useCallback(
+    async (media: MediaRef, label: string, title: string, size: number | null) => {
+      const key = mediaKeyOf(media);
+      setProgress((p) => ({ ...p, [key]: { task: key, done: 0, total: size } }));
+      try {
+        await api.downloadMediaRef(media, label || null);
+        toast(t("Downloaded {title}", { title }));
+        await refreshAll();
+      } catch (e) {
+        toast(t("Download failed: {error}", { error: String(e) }));
+        throw e;
+      } finally {
+        setProgress((p) => {
+          const { [key]: _, ...rest } = p;
+          return rest;
+        });
+      }
+    },
+    [toast],
+  );
+
   const remove = useCallback(
     async (item: MediaDownload) => {
       try {
@@ -99,7 +122,7 @@ export function useMediaDownloads(language?: string) {
     () => new Map(list.filter((m) => m.langCode === effectiveLang).map((m) => [m.key, m])),
     [list, effectiveLang],
   );
-  return { list, downloaded, progress, download, remove };
+  return { list, downloaded, progress, download, downloadRef, remove, refresh };
 }
 
 export type MediaDownloads = ReturnType<typeof useMediaDownloads>;
@@ -134,7 +157,7 @@ export function DownloadButton({
       <DropdownMenu modal={false}>
         <DropdownMenuTrigger asChild>
           <button
-            className="inline-flex size-[26px] items-center justify-center rounded-md border border-line bg-surface hover:bg-bar focus-visible:outline-2 focus-visible:outline-accent"
+            className="inline-flex size-[26px] items-center justify-center rounded-md border border-line bg-surface hover:bg-bar focus-visible:outline-2 focus-visible:outline-accent [@media(pointer:coarse)]:size-8"
             aria-label={saved ? t("Downloaded") : t("Download")}
             title={saved ? t("Downloaded") : t("Download")}
           >

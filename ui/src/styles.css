@@ -63,10 +63,18 @@
   --color-link: var(--link);
 }
 
+/* The shell fills the screen. `dvh` follows the bars of mobile browsers and the keyboard; `100%` is the fallback. */
 html,
 body,
 #root {
   height: 100%;
+}
+@supports (height: 100dvh) {
+  html,
+  body,
+  #root {
+    height: 100dvh;
+  }
 }
 
 /* Taps act at once: no 300 ms wait, no double-tap zoom on controls. */
@@ -511,10 +519,8 @@ body {
   .page {
     --gutter: max(1rem, calc((100% - var(--page-max, 880px)) / 2));
     padding-inline: var(--gutter);
-  }
-  .page {
-    background: var(--surface);
     padding-block: 2rem;
+    background: var(--surface);
   }
   @media (min-width: 720px) {
     .page {
@@ -1115,16 +1121,22 @@ html[data-font="legible"] .reader.bible * {
 
 /* ---------- Mobile comfort ---------- */
 @media (max-width: 767px) {
-  /* Safe areas for notched devices and gesture bars */
   body {
     -webkit-tap-highlight-color: transparent;
     overscroll-behavior-y: contain;
   }
   /* Keep horizontal scroll from leaking out */
   #root { overflow-x: hidden; }
-  /* Larger tap targets */
-  button, [role="button"], a {
+  /* Taps get a 40px target. Links in the reading text keep their size. */
+  button,
+  [role="button"],
+  [role="tab"] {
     min-height: 40px;
+  }
+  .reader a,
+  .note-md a,
+  .pane-content a {
+    min-height: 0;
   }
   /* The bottom nav respects the home indicator */
   nav[aria-label="Main navigation"] {
@@ -1136,12 +1148,24 @@ html[data-font="legible"] .reader.bible * {
   a:active {
     opacity: 0.85;
   }
-  /* Inputs and selects take full width on mobile */
+  /* A field of at least 16px does not zoom when it gets focus on a phone. */
   input, select, textarea {
-    font-size: 16px; /* avoids iOS zoom on focus */
+    font-size: 16px;
   }
-  /* Horizontal scrollers get momentum */
+  /* Horizontal scrollers get momentum, and their scrollbar stays hidden: it looked like a progress bar under the tabs. */
   .overflow-x-auto {
     -webkit-overflow-scrolling: touch;
+    scrollbar-width: none;
   }
+  .overflow-x-auto::-webkit-scrollbar {
+    display: none;
+  }
+}
+
+/* A horizontal strip that pages sideways keeps its scrollbar out of sight. */
+.no-scrollbar {
+  scrollbar-width: none;
+}
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
 }

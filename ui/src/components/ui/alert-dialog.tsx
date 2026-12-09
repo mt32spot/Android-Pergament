@@ -21,7 +21,7 @@ export const AlertDialogContent = React.forwardRef<
         onEscapeKeyDown?.(e);
       }}
       className={cn(
-        "fixed left-1/2 top-1/2 z-50 flex w-[min(90vw,360px)] -translate-x-1/2 -translate-y-1/2 flex-col gap-4 rounded-md border border-line bg-surface p-4 text-fg shadow-md focus-visible:outline-none",
+        "fixed left-1/2 top-1/2 z-50 flex max-h-[calc(100dvh-2rem)] w-[min(94vw,23rem)] -translate-x-1/2 -translate-y-1/2 flex-col gap-4 overflow-y-auto rounded-lg border border-line bg-surface p-4 text-fg shadow-lg focus-visible:outline-none",
         className,
       )}
       {...props}

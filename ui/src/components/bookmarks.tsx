@@ -80,7 +80,7 @@ export function BookmarksButton({
         <BookmarkIcon size={18} strokeWidth={1.6} />
       </BarButton>
       <Dialog open={open} onOpenChange={(value) => !busy && setOpen(value)}>
-        <DialogContent aria-describedby={undefined} className="max-h-[85vh] gap-0 overflow-y-auto p-0">
+        <DialogContent aria-describedby={undefined} className="max-h-[85dvh] gap-0 overflow-y-auto p-0">
           <DialogTitle className="border-b border-line px-6 py-5 pr-12">
             {t("Bookmarks")} - {title}
           </DialogTitle>

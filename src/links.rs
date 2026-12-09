@@ -12,13 +12,17 @@ pub enum MediaKind {
 /// A recording linked as `https://www.jw.org/finder?lank=pub-…&wtlocale=…`.
 #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct MediaRef {
-    /// Key symbol such as `mwbv` or `jwb-098`.
+    /// Key symbol such as `mwbv` or `jwb-098`. Empty for docid recordings.
     pub pub_symbol: String,
     /// `YYYYMM` for periodicals, `None` for undated publications.
     pub issue: Option<String>,
     pub track: u32,
     pub kind: MediaKind,
     pub lang_code: String,
+    /// Document id for `docid-` recordings (reproduced via the pub-media API
+    /// with `docid=...` instead of `pub=...`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub docid: Option<u64>,
 }
 
 /// Where a link in rendered content points.
@@ -120,14 +124,41 @@ fn parse_media(uri: &str) -> Option<MediaRef> {
             _ => {}
         }
     }
-    let body = lank?.strip_prefix("pub-")?;
+    let token = |s: &str| {
+        !s.is_empty() && s.len() <= 32 && s.chars().all(|c| c.is_ascii_alphanumeric() || c == '-')
+    };
+    let lang = lang.filter(|l| token(l))?;
+
+    let lank = lank?;
+    // docid recordings: `docid-{id}_{track}_VIDEO`.
+    if let Some(body) = lank.strip_prefix("docid-") {
+        let (body, kind) = if let Some(b) = body.strip_suffix("_VIDEO") {
+            (b, MediaKind::Video)
+        } else {
+            (body.strip_suffix("_AUDIO")?, MediaKind::Audio)
+        };
+        let mut parts = body.split('_');
+        let (docid_str, track_str) = (parts.next()?, parts.next()?);
+        if parts.next().is_some() {
+            return None;
+        }
+        let docid: u64 = docid_str.parse().ok()?;
+        let track: u32 = track_str.parse().ok().filter(|t| *t > 0)?;
+        return Some(MediaRef {
+            pub_symbol: String::new(),
+            issue: None,
+            track,
+            kind,
+            lang_code: lang.to_owned(),
+            docid: Some(docid),
+        });
+    }
+
+    let body = lank.strip_prefix("pub-")?;
     let (body, kind) = if let Some(b) = body.strip_suffix("_VIDEO") {
         (b, MediaKind::Video)
     } else {
         (body.strip_suffix("_AUDIO")?, MediaKind::Audio)
-    };
-    let token = |s: &str| {
-        !s.is_empty() && s.len() <= 32 && s.chars().all(|c| c.is_ascii_alphanumeric() || c == '-')
     };
     let mut parts = body.split('_');
     let (pub_symbol, second, third) = (parts.next()?, parts.next()?, parts.next());
@@ -143,13 +174,13 @@ fn parse_media(uri: &str) -> Option<MediaRef> {
     {
         return None;
     }
-    let lang = lang.filter(|l| token(l))?;
     Some(MediaRef {
         pub_symbol: pub_symbol.to_owned(),
         issue: issue.map(str::to_owned),
         track: track.parse().ok().filter(|t| *t > 0)?,
         kind,
         lang_code: lang.to_owned(),
+        docid: None,
     })
 }
 
@@ -225,7 +256,8 @@ mod tests {
                 issue: Some("202609".into()),
                 track: 1,
                 kind: MediaKind::Video,
-                lang_code: "X".into()
+                lang_code: "X".into(),
+                docid: None
             }))
         );
         assert_eq!(
@@ -235,7 +267,8 @@ mod tests {
                 issue: None,
                 track: 7,
                 kind: MediaKind::Audio,
-                lang_code: "E".into()
+                lang_code: "E".into(),
+                docid: None
             }))
         );
         for other in [
